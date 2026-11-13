@@ -1,4 +1,5 @@
 // /billing — reachable even when the trial has expired. Status, plans, history.
+import { Wordmark } from "@/components/site/Site";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -42,7 +43,7 @@ export default function Billing() {
   return (
     <div className="min-h-svh bg-[#FAF8F5]" data-testid="billing-page">
       <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5">
-        <Link to="/" className="flex items-center gap-2"><img src="/lumio/lumio-hero-point.png" alt="" className="h-8 w-8 object-contain" /><span className="font-bold tracking-tight">LumioFlow</span></Link>
+        <Link to="/" aria-label="LumioFlow home"><Wordmark byline /></Link>
         <div className="flex gap-2">
           {!locked ? <Link to="/dashboard" className={buttonVariants({ variant: "outline", size: "sm" })} data-testid="billing-back-dashboard">Back to workspace</Link> : null}
           <Button variant="ghost" size="sm" onClick={() => void endSession()} data-testid="billing-logout">Log out</Button>

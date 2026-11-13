@@ -50,7 +50,6 @@ class ProfileUpdateIn(BaseModel):
 
 class MessageOut(BaseModel):
     message: str
-    reset_token: str | None = None
 
 
 class AuthOut(BaseModel):

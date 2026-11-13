@@ -6,6 +6,9 @@
   AI_MODEL_CHAT=<Qwen model id>          # conversation, writing, summaries
   AI_MODEL_ANALYSIS=<DeepSeek model id>  # reasoning, strategy, structured analysis
   AI_MODEL_EMBEDDINGS=<bge-m3 id>        # optional: Business Brain semantic retrieval
+  # Optional per-model endpoints (when Qwen/DeepSeek/BGE-M3 run on separate hosts):
+  AI_CHAT_BASE_URL / AI_CHAT_API_KEY, AI_ANALYSIS_BASE_URL / AI_ANALYSIS_API_KEY,
+  AI_EMBEDDINGS_BASE_URL / AI_EMBEDDINGS_API_KEY  (each falls back to AI_BASE_URL / AI_API_KEY)
   AI_TIMEOUT=120  AI_TEMPERATURE=0.6  AI_MAX_RETRIES=2  AI_RATE_LIMIT_PER_MIN=20
 """
 
@@ -38,6 +41,11 @@ ROUTES: dict[str, str | None] = {
 }
 
 
+def endpoint(task: str) -> tuple[str | None, str | None]:
+    """(base_url, api_key) for a task: per-model override, else the shared LumioFlow AI API."""
+    return (_get(f"AI_{task.upper()}_BASE_URL") or BASE_URL, _get(f"AI_{task.upper()}_API_KEY") or API_KEY)
+
+
 def is_demo() -> bool:
     return PROVIDER == "demo"
 
@@ -46,14 +54,15 @@ def missing_config() -> list[str]:
     missing = []
     if PROVIDER != "openai_compatible":
         missing.append("AI_PROVIDER=openai_compatible")
-    if not BASE_URL:
-        missing.append("AI_BASE_URL")
-    if not API_KEY:
-        missing.append("AI_API_KEY")
-    if not ROUTES[TASK_CHAT]:
-        missing.append("AI_MODEL_CHAT")
-    if not ROUTES[TASK_ANALYSIS]:
-        missing.append("AI_MODEL_ANALYSIS")
+    for task, label in ((TASK_CHAT, "CHAT"), (TASK_ANALYSIS, "ANALYSIS")):
+        url, key = endpoint(task)
+        if not url:
+            missing.append(f"AI_BASE_URL (or AI_{label}_BASE_URL)")
+        if not key:
+            missing.append(f"AI_API_KEY (or AI_{label}_API_KEY)")
+        if not ROUTES[task]:
+            missing.append(f"AI_MODEL_{label}")
+    missing = list(dict.fromkeys(missing))
     return missing
 
 

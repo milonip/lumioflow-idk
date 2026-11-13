@@ -247,8 +247,8 @@ export default function Strategy() {
           <div className="grid gap-6 lg:grid-cols-2">
             <SectionCard title="Revenue models">
               <ul className="flex flex-col gap-2 text-sm">
-                {draft.revenue_models?.map((m, i) => (
-                  <li key={i}>
+                {draft.revenue_models?.map((m) => (
+                  <li key={`${m.model}-${m.when}`}>
                     <span className="font-semibold text-[#121214]">{m.model}</span>
                     <span className="text-[#5C5862]"> — when {m.when}. </span>
                     <span className="text-xs text-[#92400E]">Watch out: {m.watch_out}</span>
@@ -258,14 +258,14 @@ export default function Strategy() {
             </SectionCard>
             <SectionCard title="Pricing strategy">
               <ul className="list-disc space-y-1 pl-5 text-sm">
-                {draft.pricing_strategy?.principles?.map((p, i) => <li key={i}>{p}</li>)}
+                {draft.pricing_strategy?.principles?.map((p) => <li key={p}>{p}</li>)}
               </ul>
               <p className="mt-2 text-xs text-[#6B4CFF]">Next: {draft.pricing_strategy?.next_step}</p>
             </SectionCard>
             <SectionCard title="Go-to-market">
               <ol className="flex flex-col gap-2 text-sm">
-                {draft.go_to_market?.map((g, i) => (
-                  <li key={i}>
+                {draft.go_to_market?.map((g) => (
+                  <li key={`${g.phase}-${g.play}`}>
                     <span className="font-mono text-xs text-[#6B4CFF]">{g.phase}</span>
                     <p className="text-[#121214]">{g.play}</p>
                   </li>
@@ -280,8 +280,8 @@ export default function Strategy() {
                 <em>{draft.positioning?.we}</em>.
               </p>
               <ul className="mt-3 flex flex-col gap-1 text-xs">
-                {draft.acquisition_channels?.map((c, i) => (
-                  <li key={i} className="flex justify-between gap-2">
+                {draft.acquisition_channels?.map((c) => (
+                  <li key={c.channel} className="flex justify-between gap-2">
                     <span className="text-[#121214]">{c.channel} — {c.best_for}</span>
                     <span className="shrink-0 text-[#8A8494]">effort: {c.effort}</span>
                   </li>

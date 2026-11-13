@@ -10,6 +10,7 @@ import { useMe } from "@/lib/auth";
 import { beginSession } from "@/lib/session";
 import type { AuthOut } from "@/types";
 import Lumio from "@/components/Lumio";
+import { Wordmark } from "@/components/site/Site";
 import { errorFrom } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,21 +18,25 @@ import { Label } from "@/components/ui/label";
 
 export function AuthShell({ children, mood, quote }: { children: ReactNode; mood: LumioMood; quote: string }) {
   return (
-    <div className="grid min-h-svh bg-[#FAF8F5] lg:grid-cols-2" data-testid="auth-screen">
-      <aside className="relative hidden flex-col justify-between bg-[#121214] p-10 lg:flex">
-        <Link to="/" className="flex items-center gap-2" data-testid="auth-brand-link">
-          <img src="/lumio/lumio-hero-point.png" alt="Lumio" className="h-9 w-9 object-contain" />
-          <span className="text-base font-bold tracking-tight text-white">LumioFlow</span>
-        </Link>
-        <div className="max-w-md">
-          <Lumio mood={mood} size="lg" />
-          <p className="mt-6 text-xl font-semibold leading-snug text-white">{quote}</p>
-          <p className="mt-3 text-sm text-[#A8A4B2]">LumioFlow remembers your project, your research and your plan — so your AI co-founder never starts from zero.</p>
+    <div className="grid min-h-svh bg-white font-sans lg:grid-cols-[1.05fr_.95fr]" data-testid="auth-screen">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-lime p-10 lg:flex xl:p-14">
+        <Link to="/" aria-label="LumioFlow home" data-testid="auth-brand-link"><Wordmark byline /></Link>
+        <div className="relative">
+          <span className="absolute -top-6 right-6 animate-lf-spin text-[72px] leading-none text-violet" aria-hidden="true">✱</span>
+          <Lumio mood={mood} size="xl" className="animate-lf-float" />
+          <p className="font-display mt-8 max-w-[14ch] text-[clamp(40px,4.2vw,64px)] leading-[0.86]">{quote}</p>
+          <p className="font-hand mt-4 -rotate-2 text-[22px]">your AI co-founder remembers everything.</p>
         </div>
-        <p className="text-xs text-[#8A8494]">The AI Co-Founder & Founder Operating System</p>
+        <p className="text-xs font-semibold text-ink/60" data-testid="auth-kuriq-line">LumioFlow — by Kuriq Technologies</p>
       </aside>
-      <main className="flex items-center justify-center p-6">
-        <div className="w-full max-w-sm">{children}</div>
+      <main className="flex flex-col p-6 sm:p-10">
+        <div className="flex items-center justify-between lg:hidden">
+          <Link to="/" aria-label="LumioFlow home"><Wordmark byline /></Link>
+        </div>
+        <div className="flex flex-1 items-center justify-center py-10">
+          <div className="w-full max-w-sm">{children}</div>
+        </div>
+        <p className="text-center text-[11px] text-ink/45 lg:hidden">LumioFlow — by Kuriq Technologies</p>
       </main>
     </div>
   );
@@ -68,12 +73,8 @@ export default function Login() {
   if (me) return <Navigate to={me.onboarding_completed ? "/dashboard" : "/onboarding"} replace />;
 
   return (
-    <AuthShell mood="waving" quote="“Welcome back, founder. Ready to build today?”">
-      <div className="mb-8 flex items-center gap-2 lg:hidden">
-        <img src="/lumio/lumio-hero-point.png" alt="Lumio" className="h-8 w-8 object-contain" />
-        <span className="text-base font-bold tracking-tight text-[#121214]">LumioFlow</span>
-      </div>
-      <h1 className="text-2xl font-bold tracking-tight text-[#121214]">Log in</h1>
+    <AuthShell mood="waving" quote="Welcome back, founder.">
+      <h1 className="font-display text-[44px] leading-[0.85] text-ink">Log in</h1>
       <p className="mt-1 text-sm text-[#5C5862]">Pick up exactly where you left off.</p>
       <form
         className="mt-6 flex flex-col gap-4"

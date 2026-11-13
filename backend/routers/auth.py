@@ -6,7 +6,10 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from lib.email import send_email
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from lib.email import is_configured as email_configured, prefs_of, send_email, send_in_background
+from models.digest import NotificationPrefs
 from lib.subscription import new_subscription
 
 from lib.auth import (
@@ -75,8 +78,8 @@ async def register(input: RegisterIn, request: Request, response: Response):
     # 30-day full-access trial starts at account creation (server clock).
     sub = new_subscription(user["id"], user["created_at"])
     await db.subscriptions.insert_one(dict(sub))
-    await send_email(user, "welcome", f"welcome:{user['id']}")
-    await send_email(user, "trial_started", f"trial_started:{user['id']}", trial_end=sub["trial_end_date"].date().isoformat())
+    send_in_background(user, "welcome", f"welcome:{user['id']}")
+    send_in_background(user, "trial_started", f"trial_started:{user['id']}", trial_end=sub["trial_end_date"].date().isoformat())
     set_session_cookie(response, await create_session(user["id"]), _secure(request))
     return AuthOut(user=_user_out(user))
 
@@ -139,17 +142,32 @@ async def change_password(input: PasswordChangeIn, request: Request, user: dict 
 
 @router.post("/forgot", response_model=MessageOut)
 async def forgot(input: ForgotIn):
+    """Always the same answer so the endpoint can't probe which emails exist.
+    The reset token is ONLY ever delivered by email — never in the API response."""
+    generic = "If an account exists for that email, we've sent a link to reset the password."
+    if not email_configured():
+        return MessageOut(message="Password reset emails aren't available yet — email delivery hasn't been configured. "
+                                  "Please contact support@lumioflow.io.")
     user = await db.users.find_one({"email": input.email.lower().strip()})
-    # Always answer 200 so the endpoint can't be used to probe which emails exist.
-    if not user:
-        return MessageOut(message="If an account exists for that email, a reset link has been generated.")
-    token = await create_reset_token(user["id"])
-    # Email delivery is not configured in this environment: the token is returned
-    # explicitly and the UI labels it as a development-mode delivery.
-    return MessageOut(
-        message="Email delivery is not configured — copy the reset token below to set a new password.",
-        reset_token=token,
-    )
+    if user:
+        token = await create_reset_token(user["id"])
+        await send_email(user, "password_reset", f"reset:{token[:16]}", token=token)
+    return MessageOut(message=generic)
+
+
+@router.get("/preferences", response_model=NotificationPrefs)
+async def get_preferences(user: dict = Depends(require_user)):
+    return NotificationPrefs(**prefs_of(user))
+
+
+@router.put("/preferences", response_model=NotificationPrefs)
+async def put_preferences(input: NotificationPrefs, user: dict = Depends(require_user)):
+    try:
+        ZoneInfo(input.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(status_code=422, detail="Unknown timezone.")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"notification_prefs": input.model_dump()}})
+    return input
 
 
 @router.post("/reset", response_model=MessageOut)

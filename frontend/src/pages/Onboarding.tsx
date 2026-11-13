@@ -2,6 +2,7 @@
 // question set; final step names the project. Back/forward supported; the draft
 // survives refresh (sessionStorage) and everything is saved server-side on finish.
 // Edit mode: /onboarding?project=<id> prefills from saved answers.
+import { Wordmark } from "@/components/site/Site";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -195,8 +196,7 @@ export default function Onboarding() {
     <div className="min-h-svh bg-[#FAF8F5]" data-testid="onboarding-page">
       <header className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-5">
         <div className="flex items-center gap-2">
-          <img src="/lumio/lumio-hero-point.png" alt="Lumio" className="h-8 w-8 object-contain" />
-          <span className="text-base font-bold tracking-tight text-[#121214]">LumioFlow</span>
+          <Wordmark byline />
         </div>
         {editProjectId || me?.onboarding_completed ? (
           <Button variant="ghost" size="sm" onClick={() => navigate("/dashboard")} data-testid="onboarding-exit-button">

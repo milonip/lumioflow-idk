@@ -8,6 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from lib.auth import _aware, utcnow
 from lib.db import db
+from lib.digest import run_weekly
 from lib.email import send_email
 from lib.subscription import get_subscription
 
@@ -49,17 +50,19 @@ async def process_trial_reminders() -> dict:
     return counts
 
 
-async def _run_logged(run_id: str) -> None:
+JOBS = {"trial-reminders": process_trial_reminders, "weekly-digest": run_weekly}
+
+
+async def _run_logged(run_id: str, job: str) -> None:
     try:
-        result = await process_trial_reminders()
+        result = await JOBS[job]()
         await db.cron_runs.update_one({"id": run_id}, {"$set": {"status": "done", "result": result, "finished_at": utcnow()}})
     except Exception as exc:
-        logger.exception("trial reminder run failed")
+        logger.exception("cron %s run failed", job)
         await db.cron_runs.update_one({"id": run_id}, {"$set": {"status": "failed", "error": type(exc).__name__}})
 
 
-@router.post("/trial-reminders")
-async def trial_reminders(request: Request, background: BackgroundTasks):
+async def _accept(request: Request, background: BackgroundTasks, job: str) -> dict:
     # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
     if not _authorized(request):
         raise HTTPException(status_code=401, detail="Unauthorized")
@@ -67,9 +70,20 @@ async def trial_reminders(request: Request, background: BackgroundTasks):
         envelope = await request.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid body")
-    run_id = request.headers.get("X-Webhook-Id") or (envelope or {}).get("run_id") or f"manual:{utcnow().isoformat()}"
+    run_id = f"{job}:" + (request.headers.get("X-Webhook-Id") or (envelope or {}).get("run_id") or f"manual:{utcnow().isoformat()}")
     if await db.cron_runs.find_one({"id": run_id}):
         return {"status": "duplicate"}
-    await db.cron_runs.insert_one({"id": run_id, "job": "trial-reminders", "status": "queued", "at": utcnow()})
-    background.add_task(_run_logged, run_id)
+    await db.cron_runs.insert_one({"id": run_id, "job": job, "status": "queued", "at": utcnow()})
+    background.add_task(_run_logged, run_id, job)
     return {"status": "accepted"}
+
+
+@router.post("/trial-reminders")
+async def trial_reminders(request: Request, background: BackgroundTasks):
+    return await _accept(request, background, "trial-reminders")
+
+
+@router.post("/weekly-digest")
+async def weekly_digest(request: Request, background: BackgroundTasks):
+    """Runs every 30 min; sends each opted-in founder's digest at Monday 9:00 in their own timezone."""
+    return await _accept(request, background, "weekly-digest")

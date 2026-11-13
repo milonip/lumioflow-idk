@@ -28,7 +28,7 @@ export default function ResetPassword() {
   });
 
   return (
-    <AuthShell mood="building" quote="“New password, fresh start.”">
+    <AuthShell mood="building" quote="New password, fresh start.">
       <h1 className="text-2xl font-bold tracking-tight text-[#121214]">Set a new password</h1>
       <p className="mt-1 text-sm text-[#5C5862]">Paste your reset token and choose a new password.</p>
       <form

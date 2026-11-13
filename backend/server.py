@@ -72,7 +72,7 @@ from fastapi.responses import JSONResponse  # noqa: E402
 from ai.providers import AIError, AINotConfigured, AIRateLimited  # noqa: E402
 from lib.subscription import require_subscription  # noqa: E402
 from routers import (  # noqa: E402
-    admin, ai, auth, billing, brand, brain, cron, dashboard, discover, financials, launch, projects, strategy, tasks, validate,
+    admin, ai, auth, billing, brand, brain, cron, dashboard, digest, discover, financials, launch, projects, strategy, tasks, validate,
 )
 
 # Open to any authenticated user regardless of subscription (login, billing, status).
@@ -84,7 +84,7 @@ api_router.include_router(ai.status_router)
 
 # Paid product APIs: every route checks the subscription server-side (402 when expired).
 PAID = [Depends(require_subscription)]
-for module in (projects, tasks, brain, ai, discover, validate, strategy, financials, brand, launch, dashboard):
+for module in (projects, tasks, brain, ai, digest, discover, validate, strategy, financials, brand, launch, dashboard):
     api_router.include_router(module.router, dependencies=PAID)
 
 

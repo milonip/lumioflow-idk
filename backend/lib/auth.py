@@ -1,6 +1,7 @@
 """Password hashing + cookie sessions. Sessions live in Mongo (30-day expiry),
 delivered as an httpOnly cookie — tokens never appear in JSON bodies."""
 
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -112,17 +113,23 @@ async def owned_project(user_id: str, project_id: str) -> dict:
     return project
 
 
+def _token_hash(token: str) -> str:
+    import hashlib
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 async def create_reset_token(user_id: str) -> str:
-    token = str(uuid.uuid4())
+    """Only the SHA-256 of the token is stored; the raw token exists only in the email link."""
+    token = secrets.token_urlsafe(32)
     await db.password_resets.insert_one(
-        {"id": token, "user_id": user_id, "created_at": utcnow(), "expires_at": utcnow() + RESET_TTL, "used": False}
+        {"id": _token_hash(token), "user_id": user_id, "created_at": utcnow(), "expires_at": utcnow() + RESET_TTL, "used": False}
     )
     return token
 
 
 async def consume_reset_token(token: str) -> dict | None:
-    rec = await db.password_resets.find_one({"id": token, "used": False})
+    hashed = _token_hash(token)
+    rec = await db.password_resets.find_one_and_update({"id": hashed, "used": False}, {"$set": {"used": True}})
     if not rec or _aware(rec["expires_at"]) < utcnow():
         return None
-    await db.password_resets.update_one({"id": token}, {"$set": {"used": True}})
     return rec

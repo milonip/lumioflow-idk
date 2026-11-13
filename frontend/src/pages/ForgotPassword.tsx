@@ -1,5 +1,5 @@
-// Password reset — step 1: request a token. Email delivery is not configured in
-// this environment, so the backend returns the token and the UI says so honestly.
+// Password reset — step 1: request a reset link. The token is only ever delivered by
+// email (never shown in the browser); if email isn't configured the backend says so.
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -22,45 +22,24 @@ export default function ForgotPassword() {
     mutationFn: () => apiPost<MessageOut>("/auth/forgot", { email: email.trim() }),
     onSuccess: (data) => {
       setResult(data);
-      if (data.reset_token) toast.info("Reset token generated below.");
+      toast.info("Request received");
     },
     onError: (e) => setError(errorFrom(e)),
   });
 
   return (
-    <AuthShell mood="confused" quote="“Locked out? Happens to the best of builders.”">
-      <h1 className="text-2xl font-bold tracking-tight text-[#121214]">Reset your password</h1>
-      <p className="mt-1 text-sm text-[#5C5862]">Enter your email and we'll generate a reset token.</p>
+    <AuthShell mood="confused" quote="Locked out? It happens.">
+      <h1 className="font-display text-[40px] leading-[0.85] text-ink">Reset password</h1>
+      <p className="mt-3 text-sm text-ink/70">Enter your email and we'll send you a secure reset link.</p>
 
       {result ? (
         <div className="mt-6 flex flex-col gap-4" data-testid="forgot-result">
-          <div className="rounded-xl border border-[#E8E4DD] bg-white p-4">
-            <p className="text-sm font-medium text-[#121214]">{result.message}</p>
-            {result.reset_token ? (
-              <>
-                <p className="mt-2 text-xs text-[#8A8494]">
-                  Email delivery is not configured in this environment, so here is your one-time token (valid for 30
-                  minutes):
-                </p>
-                <code
-                  className="mt-2 block break-all rounded-lg bg-[#F4F0EB] p-3 font-mono text-xs text-[#121214]"
-                  data-testid="forgot-reset-token"
-                >
-                  {result.reset_token}
-                </code>
-              </>
-            ) : null}
+          <div className="border-2 border-ink bg-white p-4">
+            <p className="text-sm font-medium text-ink" data-testid="forgot-result-message">{result.message}</p>
+            <p className="mt-2 text-xs text-ink/60">The link works once and expires in 30 minutes. Check your spam folder if it doesn't arrive.</p>
           </div>
-          <Button
-            size="lg"
-            onClick={() =>
-              result.reset_token
-                ? navigate(`/reset-password?token=${encodeURIComponent(result.reset_token)}`)
-                : navigate("/login")
-            }
-            data-testid="forgot-continue-button"
-          >
-            {result.reset_token ? "Continue to set a new password" : "Back to login"}
+          <Button size="lg" onClick={() => navigate("/login")} data-testid="forgot-continue-button">
+            Back to login
           </Button>
         </div>
       ) : (
@@ -87,7 +66,7 @@ export default function ForgotPassword() {
           </div>
           <AuthError message={error} />
           <Button type="submit" size="lg" disabled={request.isPending} data-testid="forgot-submit-button">
-            {request.isPending ? "Generating…" : "Generate reset token"}
+            {request.isPending ? "Sending…" : "Email me a reset link"}
           </Button>
         </form>
       )}

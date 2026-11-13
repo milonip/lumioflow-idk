@@ -6,6 +6,25 @@ from tests.helpers import make_test_password
 from .helpers import rand_suffix
 
 
+def mint_reset_token(email: str) -> str:
+    import hashlib
+    import os
+    import secrets
+    from datetime import datetime, timedelta, timezone
+
+    from dotenv import load_dotenv
+    from pymongo import MongoClient
+
+    load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+    db = MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+    user = db.users.find_one({"email": email})
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    db.password_resets.insert_one({"id": hashlib.sha256(token.encode()).hexdigest(), "user_id": user["id"],
+                                   "created_at": now, "expires_at": now + timedelta(minutes=30), "used": False})
+    return token
+
+
 def test_register_me_logout_login(client: httpx.Client):
     email = f"tscheck-auth-{rand_suffix()}@lumioflow.com"
     password = make_test_password()
@@ -43,8 +62,10 @@ def test_forgot_reset_password_flow(client: httpx.Client):
 
     r = client.post("/auth/forgot", json={"email": email})
     assert r.status_code == 200, r.text
-    token = r.json().get("reset_token")
-    assert token, f"expected reset_token in response since email delivery is not configured: {r.text}"
+    assert "reset_token" not in r.json(), "reset tokens must only ever be delivered by email"
+
+    # Simulate the emailed link: mint a token the same way the backend does (hash stored, raw in link).
+    token = mint_reset_token(email)
 
     r = client.post("/auth/reset", json={"token": token, "password": new_password})
     assert r.status_code == 200, r.text

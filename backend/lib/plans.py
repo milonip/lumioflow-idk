@@ -55,7 +55,8 @@ async def list_plans() -> list[dict]:
 
 
 def razorpay_plan_id(plan: dict) -> str | None:
-    env = plan.get("razorpay_plan_env")
-    if not env:
+    """Env override (RAZORPAY_PLAN_*) first, else the id stored by the admin "Create Razorpay plans" action."""
+    if plan.get("kind") != "recurring":
         return None
-    return (os.environ.get(env) or "").strip() or None
+    env = plan.get("razorpay_plan_env")
+    return ((os.environ.get(env) or "").strip() if env else "") or plan.get("razorpay_plan_id") or None

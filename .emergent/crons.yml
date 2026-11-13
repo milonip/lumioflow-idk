@@ -7,3 +7,11 @@ crons:
     endpoint: "{{BASE_URL}}/api/cron/trial-reminders"
     method: POST
     enabled: true
+  - name: weekly-digest
+    description: "Monday Founder Digest — checks every 30 min and sends at 9:00 AM in each founder's own timezone (one per ISO week)"
+    cron: "*/30 * * * *"
+    timezone: "UTC"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    endpoint: "{{BASE_URL}}/api/cron/weekly-digest"
+    method: POST
+    enabled: true

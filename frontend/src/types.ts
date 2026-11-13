@@ -23,7 +23,6 @@ export interface AuthOut {
 
 export interface MessageOut {
   message: string;
-  reset_token?: string | null;
 }
 
 // ------------------------------------------------------------- projects --
@@ -449,4 +448,64 @@ export interface CheckoutOut {
 export interface BrainSearchOut {
   method: "semantic" | "keyword";
   results: BrainDoc[];
+}
+
+// ---- Notifications + Monday Founder Digest (mirror backend/models/digest.py) ----
+export interface NotificationPrefs {
+  weekly_digest: boolean;
+  trial_reminders: boolean;
+  timezone: string;
+}
+
+export interface DigestTask {
+  title: string;
+  due_date: string | null;
+  priority: string;
+  overdue: boolean;
+}
+
+export interface GoalProgress {
+  horizon: string;
+  active: number;
+  done: number;
+}
+
+export interface DigestOut {
+  generated_at: string;
+  week_key: string;
+  project_id: string | null;
+  project_name: string | null;
+  stage: string | null;
+  progress: number;
+  outstanding: DigestTask[];
+  completed: DigestTask[];
+  goals: GoalProgress[];
+  milestones: string[];
+  upcoming: DigestTask[];
+  risks: string[];
+  next_actions: string[];
+  ai_insight: string | null;
+  ai_status: "generated" | "not_configured" | "unavailable";
+}
+
+export interface DigestSendOut {
+  status: string;
+  message: string;
+}
+
+// ---- Admin integrations (mirror backend/models/billing.py) ----
+export interface IntegrationCheck {
+  key: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface IntegrationsOut {
+  checks: IntegrationCheck[];
+}
+
+export interface AdminActionOut {
+  status: string;
+  message: string;
 }

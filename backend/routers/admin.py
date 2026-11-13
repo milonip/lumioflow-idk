@@ -8,8 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from ai import service as ai_service
 from lib.auth import require_admin, utcnow
 from lib.db import db
-from lib.plans import list_plans
-from models.billing import PlanUpdate
+from ai import config as ai_config
+from lib import email as email_lib, payments
+from lib.plans import list_plans, razorpay_plan_id
+from models.billing import AdminActionOut, IntegrationCheck, IntegrationsOut, PlanUpdate
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -61,6 +63,8 @@ async def plans(_: dict = Depends(require_admin)):
 @router.patch("/plans/{plan_id}")
 async def update_plan(plan_id: str, input: PlanUpdate, _: dict = Depends(require_admin)):
     updates = input.model_dump(exclude_unset=True)
+    if "price_inr" in updates:
+        updates["razorpay_plan_id"] = None  # a Razorpay plan's amount is immutable — relink at the new price
     res = await db.plans.update_one({"id": plan_id}, {"$set": updates})
     if not res.matched_count:
         raise HTTPException(status_code=404, detail="Plan not found")
@@ -82,3 +86,62 @@ async def reindex(_: dict = Depends(require_admin)):
     for doc_id in ids:
         await embed_doc(doc_id)
     return {"embedded_attempted": len(ids)}
+
+
+@router.get("/integrations", response_model=IntegrationsOut)
+async def integrations(_: dict = Depends(require_admin)):
+    """What is configured — names only, never values."""
+    import os
+    plans = await list_plans()
+    recurring = [p for p in plans if p["kind"] == "recurring"]
+    unlinked = [p["name"] for p in recurring if not razorpay_plan_id(p)]
+    ai = await ai_service.status()
+    last_email = await db.email_log.find_one({"status": "sent"}, sort=[("sent_at", -1)])
+    missing_ai = ai_config.missing_config()
+    return IntegrationsOut(checks=[
+        IntegrationCheck(key="razorpay_keys", label="Razorpay API keys", ok=payments.is_configured(),
+                         detail="Configured" if payments.is_configured() else "Missing RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET"),
+        IntegrationCheck(key="razorpay_webhook", label="Razorpay webhook secret", ok=payments.webhook_configured(),
+                         detail="Configured" if payments.webhook_configured() else "Missing RAZORPAY_WEBHOOK_SECRET"),
+        IntegrationCheck(key="razorpay_plans", label="Monthly plans linked to Razorpay", ok=not unlinked,
+                         detail="All linked" if not unlinked else f"Not linked: {', '.join(unlinked)}"),
+        IntegrationCheck(key="smtp", label="Email delivery (SMTP)", ok=email_lib.is_configured(),
+                         detail=(f"Sending as {email_lib.sender_address()}" + (f" · last delivered {last_email['sent_at']:%Y-%m-%d %H:%M} UTC" if last_email else " · no delivery verified yet"))
+                         if email_lib.is_configured() else "Missing SMTP_HOST / SMTP_USERNAME / SMTP_PASSWORD"),
+        IntegrationCheck(key="ai_chat", label="Qwen (chat & writing)", ok=ai["mode"] == "connected",
+                         detail=ai["models"]["chat"] or "Missing: " + ", ".join(m for m in missing_ai if "CHAT" in m or "AI_BASE_URL" in m or "AI_API_KEY" in m or "PROVIDER" in m)),
+        IntegrationCheck(key="ai_analysis", label="DeepSeek (reasoning & analysis)", ok=ai["mode"] == "connected",
+                         detail=ai["models"]["analysis"] or "Missing: " + ", ".join(m for m in missing_ai if "ANALYSIS" in m or "AI_BASE_URL" in m or "AI_API_KEY" in m or "PROVIDER" in m)),
+        IntegrationCheck(key="ai_embeddings", label="BGE-M3 (Business Brain search)", ok=bool(ai["models"]["embeddings"]) and ai["mode"] == "connected",
+                         detail=ai["models"]["embeddings"] or "Missing AI_MODEL_EMBEDDINGS — keyword search is used"),
+        IntegrationCheck(key="cron", label="Scheduled jobs secret", ok=bool(os.environ.get("WEBHOOK_CRON_SECRET")),
+                         detail="Trial reminders daily 9:00 IST · Monday digest 9:00 local"),
+    ])
+
+
+@router.post("/email/test", response_model=AdminActionOut)
+async def email_test(admin: dict = Depends(require_admin)):
+    """Sends a real email to the signed-in admin to verify SMTP delivery."""
+    status = await email_lib.send_email(admin, "smtp_test", f"smtp_test:{admin['id']}:{utcnow():%Y%m%d%H%M%S}")
+    messages = {"sent": f"Test email accepted by the SMTP server for {admin['email']} — check the inbox.",
+                "not_configured": "SMTP is not configured — nothing was sent.",
+                "failed": "The SMTP server rejected the message. Check host, port, username and password."}
+    return AdminActionOut(status=status, message=messages.get(status, status))
+
+
+@router.post("/razorpay/sync-plans", response_model=AdminActionOut)
+async def razorpay_sync_plans(_: dict = Depends(require_admin)):
+    """Creates a monthly Razorpay plan for each recurring LumioFlow plan that isn't linked yet."""
+    if not payments.is_configured():
+        raise HTTPException(status_code=503, detail="Add the Razorpay API keys first.")
+    created = []
+    for plan in await list_plans():
+        if plan["kind"] != "recurring" or razorpay_plan_id(plan):
+            continue
+        try:
+            remote = await payments.create_plan(f"LumioFlow {plan['name']}", plan["price_inr"] * 100, plan["description"])
+        except payments.PaymentProviderError as exc:
+            raise HTTPException(status_code=502, detail=f"{plan['name']}: {exc}")
+        await db.plans.update_one({"id": plan["id"]}, {"$set": {"razorpay_plan_id": remote["id"]}})
+        created.append(f"{plan['name']} → {remote['id']}")
+    return AdminActionOut(status="ok", message=("Created: " + "; ".join(created)) if created else "All monthly plans were already linked.")

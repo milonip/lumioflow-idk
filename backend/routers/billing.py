@@ -19,7 +19,7 @@ from lib.email import send_email
 from lib.plans import FEATURES, get_plan, list_plans, razorpay_plan_id
 from lib.subscription import ACCESS_STATUSES, days_left, get_subscription, set_status
 from models.billing import (
-    BillingStatusOut, CheckoutIn, CheckoutOut, PaymentOut, PlanOut, VerifyIn,
+    BillingStatusOut, CheckoutIn, CheckoutOut, FailedIn, PaymentOut, PlanOut, VerifyIn,
 )
 
 router = APIRouter(prefix="/billing", tags=["billing"])
@@ -140,6 +140,22 @@ async def verify(input: VerifyIn, user: dict = Depends(require_user)):
     return await status(user)
 
 
+@router.post("/failed", response_model=BillingStatusOut)
+async def report_failed(input: FailedIn, user: dict = Depends(require_user)):
+    """Checkout modal reported payment.failed. Only marks THIS user's own still-open record as
+    failed (never grants anything); the HMAC-verified webhook remains the source of truth."""
+    ref = {"razorpay_order_id": input.razorpay_order_id} if input.razorpay_order_id else {"razorpay_subscription_id": input.razorpay_subscription_id}
+    if not any(ref.values()):
+        raise HTTPException(status_code=400, detail="Missing order or subscription reference")
+    record = await db.payments.find_one_and_update(
+        {"user_id": user["id"], "status": "created", **ref},
+        {"$set": {"status": "failed", "failure_reason": input.reason[:200], "updated_at": utcnow()}})
+    if record:
+        plan = await db.plans.find_one({"id": record["plan_id"]}) or {}
+        await send_email(user, "payment_failed", f"pay_fail_client:{record['id']}", plan=plan.get("name", record["plan_id"]))
+    return await status(user)
+
+
 @router.post("/cancel", response_model=BillingStatusOut)
 async def cancel(user: dict = Depends(require_user)):
     sub = await get_subscription(user)
@@ -176,11 +192,20 @@ async def handle_event(event: dict) -> None:
     payload = event.get("payload", {})
     pay = (payload.get("payment") or {}).get("entity") or {}
     sub = (payload.get("subscription") or {}).get("entity") or {}
-    notes = sub.get("notes") or pay.get("notes") or {}
+    order = (payload.get("order") or {}).get("entity") or {}
+    notes = sub.get("notes") or order.get("notes") or pay.get("notes") or {}
     user_id, plan_id = notes.get("user_id"), notes.get("plan_id")
     if not user_id or not plan_id:
         logger.warning("Webhook %s without LumioFlow notes", name)
         return
+    if name in ("subscription.activated", "subscription.charged", "order.paid") and pay.get("id"):
+        # Defense in depth: only act on payments LumioFlow itself created for this user and plan,
+        # and (for one-time orders) only when Razorpay's amount matches what we charged.
+        ref = {"razorpay_subscription_id": sub.get("id")} if name != "order.paid" else {"razorpay_order_id": pay.get("order_id")}
+        record = await db.payments.find_one({"user_id": user_id, "plan_id": plan_id, **ref}) if any(ref.values()) else None
+        if not record or (name == "order.paid" and pay.get("amount") != record["amount_inr"] * 100):
+            logger.warning("Webhook %s ignored: no matching LumioFlow payment record", name)
+            return
     if name in ("subscription.activated", "subscription.charged") and pay.get("id"):
         end = datetime.fromtimestamp(sub["current_end"], tz=timezone.utc) if sub.get("current_end") else utcnow() + timedelta(days=31)
         fresh = await _activate(user_id, plan_id, pay["id"], {"user_id": user_id, "razorpay_subscription_id": sub.get("id")}, end, "webhook")

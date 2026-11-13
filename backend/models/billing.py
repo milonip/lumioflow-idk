@@ -64,6 +64,28 @@ class VerifyIn(BaseModel):
     razorpay_subscription_id: str | None = Field(default=None, max_length=80)
 
 
+class FailedIn(BaseModel):
+    razorpay_order_id: str | None = Field(default=None, max_length=80)
+    razorpay_subscription_id: str | None = Field(default=None, max_length=80)
+    reason: str = Field(default="", max_length=300)
+
+
+class IntegrationCheck(BaseModel):
+    key: str
+    label: str
+    ok: bool
+    detail: str
+
+
+class IntegrationsOut(BaseModel):
+    checks: list[IntegrationCheck]
+
+
+class AdminActionOut(BaseModel):
+    status: str
+    message: str
+
+
 class PlanUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=60)
     price_inr: int | None = Field(default=None, ge=0)

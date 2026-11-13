@@ -1,16 +1,16 @@
 // Lumio mascot — a recognizable brand element, never distorted (usage rules in
 // /app/design_guidelines.json: fixed-height object-contain, no stretching).
 const MOODS = {
-  waving: "/lumio/lumio-excited.png",
-  thinking: "/lumio/lumio-thinking.png",
-  celebrating: "/lumio/lumio-celebrating.png",
-  excited: "/lumio/lumio-excited.png",
-  focused: "/lumio/lumio-focused.png",
-  confused: "/lumio/lumio-confused.png",
-  building: "/lumio/lumio-building.png",
-  shipping: "/lumio/lumio-shipping.png",
-  heroPoint: "/lumio/lumio-hero-point.png",
-  heroScene: "/lumio/lumio-hero-scene.png",
+  waving: "/lumio/lumio-waving.webp",
+  thinking: "/lumio/cut/lumio-thinking.webp",
+  celebrating: "/lumio/cut/lumio-celebrating.webp",
+  excited: "/lumio/cut/lumio-excited.webp",
+  focused: "/lumio/cut/lumio-focused.webp",
+  confused: "/lumio/cut/lumio-confused.webp",
+  building: "/lumio/cut/lumio-building.webp",
+  shipping: "/lumio/cut/lumio-shipping.webp",
+  heroPoint: "/lumio/cut/lumio-hero-point.webp",
+  heroScene: "/lumio/cut/lumio-hero-scene.webp",
 } as const;
 
 export type LumioMood = keyof typeof MOODS;

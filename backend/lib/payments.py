@@ -89,3 +89,13 @@ async def fetch_payment(payment_id: str) -> dict:
 
 async def cancel_subscription(subscription_id: str) -> dict:
     return await _request("POST", f"/subscriptions/{subscription_id}/cancel", {"cancel_at_cycle_end": 1})
+
+
+async def create_plan(name: str, amount_paise: int, description: str) -> dict:
+    """Monthly Razorpay plan (used by the admin 'Create Razorpay plans' action)."""
+    return await _request("POST", "/plans", {"period": "monthly", "interval": 1, "item": {
+        "name": name, "amount": amount_paise, "currency": "INR", "description": description[:200]}})
+
+
+def webhook_configured() -> bool:
+    return bool(webhook_secret())

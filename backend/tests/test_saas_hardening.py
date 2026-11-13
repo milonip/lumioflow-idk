@@ -83,12 +83,20 @@ def test_activation_and_webhooks_are_idempotent():
         s1 = await db.subscriptions.find_one({"user_id": uid})
         # Same payment again via webhook: must not extend access a second time.
         await handle_event({"event": "order.paid", "payload": {"payment": {"entity": {
-            "id": pay, "order_id": order, "notes": {"user_id": uid, "plan_id": "startup_foundation"}}}}})
+            "id": pay, "order_id": order, "amount": 1999900, "notes": {"user_id": uid, "plan_id": "startup_foundation"}}}}})
         second = await _activate(uid, "startup_foundation", pay, {"user_id": uid, "razorpay_order_id": order}, None, "checkout")
         s2 = await db.subscriptions.find_one({"user_id": uid})
         paid = await db.payments.find_one({"razorpay_order_id": order})
         # Recurring: subscription.charged sets the period end from Razorpay's current_end.
         end_ts = int((utcnow() + timedelta(days=30)).timestamp())
+        # Unknown subscription (no LumioFlow payment record) must be ignored.
+        await handle_event({"event": "subscription.charged", "payload": {
+            "payment": {"entity": {"id": f"pay_{rand_suffix()}"}},
+            "subscription": {"entity": {"id": "sub_unknown", "current_end": end_ts, "notes": {"user_id": uid, "plan_id": "pro"}}}}})
+        s_unknown = await db.subscriptions.find_one({"user_id": uid})
+        assert s_unknown["plan_id"] == "startup_foundation"
+        await db.payments.insert_one({"id": "sub_x_rec", "user_id": uid, "plan_id": "pro", "kind": "recurring", "status": "created",
+                                      "razorpay_subscription_id": "sub_x", "amount_inr": 3999, "created_at": utcnow()})
         await handle_event({"event": "subscription.charged", "payload": {
             "payment": {"entity": {"id": f"pay_{rand_suffix()}"}},
             "subscription": {"entity": {"id": "sub_x", "current_end": end_ts, "notes": {"user_id": uid, "plan_id": "pro"}}}}})

@@ -6,6 +6,7 @@ import { errorFrom } from "@/lib/errors";
 import { useAiStatus } from "@/lib/project";
 import { PageHeader, SectionCard, SkeletonBlock, StatCard, formatDate } from "@/components/shared";
 import { Button } from "@/components/ui/button";
+import type { AdminActionOut, IntegrationsOut } from "@/types";
 
 interface AdminUser { id: string; email: string; name: string; created_at: string; status: string; plan_id: string | null; trial_end_date: string | null }
 interface AdminPayment { id: string; user_id: string; plan_id: string; amount_inr: number; status: string; created_at: string }
@@ -16,6 +17,14 @@ export default function Admin() {
   const users = useQuery({ queryKey: ["admin", "users"], queryFn: () => apiGet<{ total: number; users: AdminUser[] }>("/admin/users") });
   const pays = useQuery({ queryKey: ["admin", "payments"], queryFn: () => apiGet<AdminPayment[]>("/admin/payments") });
   const ai = useAiStatus();
+  const integ = useQuery({ queryKey: ["admin", "integrations"], queryFn: () => apiGet<IntegrationsOut>("/admin/integrations") });
+  const onAction = (r: AdminActionOut) => {
+    queryClient.invalidateQueries({ queryKey: ["admin"] });
+    if (r.status === "sent" || r.status === "ok") toast.success(r.message);
+    else toast.info(r.message);
+  };
+  const emailTest = useMutation({ mutationFn: () => apiPost<AdminActionOut>("/admin/email/test"), onSuccess: onAction, onError: (e) => toast.error(errorFrom(e)) });
+  const syncPlans = useMutation({ mutationFn: () => apiPost<AdminActionOut>("/admin/razorpay/sync-plans"), onSuccess: onAction, onError: (e) => toast.error(errorFrom(e)) });
   const test = useMutation({
     mutationFn: () => apiPost("/admin/ai/test"),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["aiStatus"] }); toast.success("Connection test finished"); },
@@ -39,6 +48,23 @@ export default function Admin() {
           <StatCard label="Emails not sent" value={o.emails_not_configured} hint="Email provider not configured" />
         </div>
       )}
+      <SectionCard title="Integrations" testId="admin-integrations" action={
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => emailTest.mutate()} disabled={emailTest.isPending} data-testid="admin-email-test-button">{emailTest.isPending ? "Sending…" : "Send test email to me"}</Button>
+          <Button size="sm" variant="outline" onClick={() => syncPlans.mutate()} disabled={syncPlans.isPending} data-testid="admin-razorpay-sync-button">{syncPlans.isPending ? "Creating…" : "Create Razorpay plans"}</Button>
+        </div>
+      }>
+        {!integ.data ? <SkeletonBlock className="h-24" /> : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {integ.data.checks.map((c) => (
+              <li key={c.key} className="flex items-start gap-2 border border-[#E8E4DD] bg-white p-3 text-xs" data-testid={`admin-integration-${c.key}`}>
+                <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 ${c.ok ? "bg-[#16A34A]" : "bg-[#F59E0B]"}`} aria-hidden="true" />
+                <span><strong className="text-[#121214]">{c.label}</strong> · {c.ok ? "ready" : "awaiting setup"}<span className="block text-[#5C5862]">{c.detail}</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
       <SectionCard title="AI service" testId="admin-ai" action={<Button size="sm" onClick={() => test.mutate()} disabled={test.isPending} data-testid="admin-ai-test-button">{test.isPending ? "Testing…" : "Run connection test"}</Button>}>
         <p className="text-sm">Status: <strong data-testid="admin-ai-mode">{ai.data?.mode}</strong>{ai.data?.last_test_at ? ` · last tested ${formatDate(ai.data.last_test_at)}` : ""}</p>
         {ai.data?.setup_instructions ? <p className="mt-1 text-xs text-[#92400E]">{ai.data.setup_instructions}</p> : null}

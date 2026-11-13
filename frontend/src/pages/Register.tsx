@@ -35,13 +35,10 @@ export default function Register() {
   if (me) return <Navigate to={me.onboarding_completed ? "/dashboard" : "/onboarding"} replace />;
 
   return (
-    <AuthShell mood="excited" quote="“Every big company started as an idea someone took seriously.”">
-      <div className="mb-8 flex items-center gap-2 lg:hidden">
-        <img src="/lumio/lumio-hero-point.png" alt="Lumio" className="h-8 w-8 object-contain" />
-        <span className="text-base font-bold tracking-tight text-[#121214]">LumioFlow</span>
-      </div>
-      <h1 className="text-2xl font-bold tracking-tight text-[#121214]">Create your workspace</h1>
-      <p className="mt-1 text-sm text-[#5C5862]">Two minutes of setup — then Lumio takes it from there.</p>
+    <AuthShell mood="excited" quote="From idea to ship it.">
+      <p className="kicker mb-4 inline-block bg-ink px-2 py-1 text-lime" data-testid="register-trial-badge">30 days free · no card</p>
+      <h1 className="font-display text-[44px] leading-[0.85] text-ink">Start your trial</h1>
+      <p className="mt-3 text-sm text-ink/70">Full access. No card required. Your data stays yours.</p>
       <form
         className="mt-6 flex flex-col gap-4"
         onSubmit={(e) => {

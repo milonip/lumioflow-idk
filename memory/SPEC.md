@@ -11,8 +11,8 @@ Mascot images in `frontend/public/lumio/`.
 ## Auth
 - Email + password (pbkdf2), httpOnly cookie `lumio_session` (30 days, sessions in Mongo, TTL index).
 - `/api/auth/register|login|logout|me|profile|password|forgot|reset`.
-- Password reset: email delivery NOT configured → `/auth/forgot` returns the reset token in JSON and the UI shows it
-  labelled as dev-mode delivery. Token is single-use, 30-min expiry; reset clears all sessions.
+- Password reset: token is ONLY delivered by email (link `/reset-password?token=`); only its SHA-256 is stored.
+  Without SMTP, `/auth/forgot` says email isn't configured and sends nothing. Single-use, 30-min expiry; reset clears sessions.
 - Data isolation: every project doc has `owner_id`; every child record has `user_id` + `project_id`; all routes check
   ownership → other users' ids return 404.
 - No seeded accounts (user chose a clean start).
@@ -77,3 +77,36 @@ product_docs, launch_plans (1/project), conversations, messages. Deleting a proj
 - Launch: plan + checklist (persisted toggles) + push unchecked items to tasks.
 - Business Brain: search, categories, recent, create/edit/delete, file upload (TXT/MD/PDF/DOCX text extraction).
 - Settings: profile, password, project edit/delete, edit onboarding, AI provider status + setup instructions.
+
+
+## Phase 3 additions (website redesign, email, digest, integrations)
+- Brand: "LumioFlow — by Kuriq Technologies". Kuriq logo (official asset, padding-cropped only) at
+  `public/brand/kuriq-logo-on-black.png` — white wordmark, use ONLY on dark backgrounds (footer, About panel, emails).
+  LumioFlow mark `public/brand/lumioflow-mark.webp`; transparent mascot cut-outs in `public/lumio/cut/*.webp`
+  (originals in `public/lumio/*.png` untouched); new waving mascot `public/lumio/lumio-waving.webp`.
+- Website (components/site/Site.tsx + journey.ts; pages Landing/Public/Login/Register): Archivo variable (wdth 118, 900)
+  display, Instrument Sans body (also app-wide), Caveat annotations. Palette lime #E5FF00 (product), Kuriq lime #B6FF00,
+  violet #6B3CFF, orange #FF7A00, paper #F8F7EE, ink #0B0B0B. Homepage: hero "FROM IDEA TO SHIP IT.", trial CTA,
+  problem board, Meet Lumio, sticky 6-stage journey (Discover/Validate/Strategize/Build/Launch/Grow, each own colour),
+  product grid, belief, About (Kuriq), closing. motion/react reveals honour prefers-reduced-motion.
+- Email (lib/email.py): SMTP_HOST/PORT/SECURITY(starttls|ssl|none)/USERNAME/PASSWORD, EMAIL_FROM
+  (default notifications@lumioflow.io), EMAIL_FROM_NAME. Branded HTML + text. Templates: welcome, trial_started,
+  trial_7/3/1_days, trial_expired, payment_success, payment_failed, subscription_activated/renewed, password_reset,
+  smtp_test. Failed sends are retried on the same dedupe key; sent/not_configured never re-sent.
+- Preferences: users.notification_prefs {weekly_digest, trial_reminders, timezone(IANA, default Asia/Kolkata)}
+  via GET/PUT /api/auth/preferences; Settings → Email notifications.
+- Monday Founder Digest (lib/digest.py, routers/digest.py): GET /api/digest/preview, POST /api/digest/send-test
+  (max 1/hour). Cron `weekly-digest` every 30 min → POST /api/cron/weekly-digest; sends when local time is Monday
+  9:00–11:59, opted in, has access; dedupe `digest:{user}:{ISO week}`. Content from real data; next actions rule-based;
+  "Lumio's take" from DeepSeek (analysis route) only when AI connected, else says AI not connected.
+- AI per-model endpoints: AI_CHAT_/AI_ANALYSIS_/AI_EMBEDDINGS_ BASE_URL + API_KEY override AI_BASE_URL/AI_API_KEY.
+- Razorpay additions: POST /api/billing/failed (checkout modal failure → marks own open record failed + email);
+  webhook reads notes from subscription/order/payment; admin POST /api/admin/razorpay/sync-plans creates monthly plans
+  in Razorpay and stores plans.razorpay_plan_id (env RAZORPAY_PLAN_* still overrides); price edit unlinks.
+- Admin: GET /api/admin/integrations (config checklist, names only), POST /api/admin/email/test.
+- Webhook guard: subscription.*/order.paid only act when a matching LumioFlow `payments` record exists for that
+  user+plan (+ order amount must equal amount_inr*100).
+- Verified 2026-11-13 (test mode): Razorpay keys valid (3 monthly plans auto-created & linked), real order and
+  subscription creation, Checkout modal opens in Test Mode for ₹19,999; SMTP accepted the branded test email
+  and the transactional templates. Not yet done: a completed card payment through Checkout and a webhook sent by
+  Razorpay itself (the webhook URL must be added in the Razorpay Dashboard).

@@ -149,7 +149,12 @@ function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5 px-5 py-5">
       <img src="/lumio/lumio-hero-point.png" alt="Lumio" className="h-9 w-9 rounded-lg object-contain" />
-      {!compact && <span className="text-base font-bold tracking-tight text-[#121214]">LumioFlow</span>}
+      {!compact && (
+        <span className="flex flex-col leading-none">
+          <span className="font-display text-[19px] leading-[0.85] text-[#0B0B0B]">LumioFlow<span className="text-[#6B3CFF]">*</span></span>
+          <span className="mt-1 text-[10px] font-semibold tracking-[0.06em] text-[#0B0B0B]/50" data-testid="app-brand-byline">by Kuriq Technologies</span>
+        </span>
+      )}
     </div>
   );
 }

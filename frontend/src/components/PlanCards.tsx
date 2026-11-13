@@ -17,7 +17,8 @@ interface RazorpayResponse {
   razorpay_order_id?: string;
   razorpay_subscription_id?: string;
 }
-type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void; on: (e: string, cb: () => void) => void };
+interface RazorpayFailure { error?: { description?: string; reason?: string } }
+type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void; on: (e: string, cb: (r: RazorpayFailure) => void) => void };
 
 function loadRazorpay(): Promise<RazorpayCtor> {
   const w = window as unknown as { Razorpay?: RazorpayCtor };
@@ -67,7 +68,13 @@ export default function PlanCards({ mode, currentPlan }: { mode: "public" | "bil
           handler: (resp: RazorpayResponse) => verify.mutate(resp),
           modal: { ondismiss: () => toast.info("Checkout closed — no payment was taken.") },
         });
-        rzp.on("payment.failed", () => toast.error("Payment failed. You haven't been charged — please try again."));
+        rzp.on("payment.failed", (r) => {
+          toast.error("Payment failed. You haven't been charged — please try again.");
+          void apiPost<BillingStatus>("/billing/failed", {
+            razorpay_order_id: c.order_id, razorpay_subscription_id: c.subscription_id,
+            reason: r.error?.description ?? r.error?.reason ?? "",
+          }).then((st) => queryClient.setQueryData(["billing"], st)).catch(() => undefined);
+        });
         rzp.open();
       } catch (e) {
         toast.error(errorFrom(e));
@@ -80,16 +87,16 @@ export default function PlanCards({ mode, currentPlan }: { mode: "public" | "bil
   if (plans.isError) return <p className="text-sm text-[#B42318]">Couldn't load plans. Please refresh.</p>;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="plan-cards">
+    <div className="grid border-2 border-[#0B0B0B] sm:grid-cols-2 lg:grid-cols-4" data-testid="plan-cards">
       {(plans.data ?? []).map((p) => {
         const current = currentPlan === p.id;
         return (
-          <div key={p.id} className={`flex flex-col rounded-xl border bg-white p-5 transition-colors duration-150 ${p.id === "pro" ? "border-[#121214]" : "border-[#E8E4DD] hover:border-[#D5CFC5]"}`} data-testid={`plan-card-${p.id}`}>
+          <div key={p.id} className={`flex flex-col border-b-2 border-[#0B0B0B] p-6 transition-colors duration-200 last:border-b-0 sm:border-r-2 sm:[&:nth-child(2n)]:border-r-0 lg:border-b-0 lg:[&:nth-child(2n)]:border-r-2 lg:last:border-r-0 ${p.id === "pro" ? "bg-[#E5FF00]" : "bg-white hover:bg-[#F7F7F4]"}`} data-testid={`plan-card-${p.id}`}>
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#121214]">{p.name}</h3>
-              {p.kind === "one_time" ? <span className="rounded-full bg-[#EDE8FF] px-2 py-0.5 text-[10px] font-semibold text-[#3B22B8]">One-time</span> : null}
+              <h3 className="font-display text-2xl leading-none text-[#0B0B0B]">{p.name}</h3>
+              {p.kind === "one_time" ? <span className="bg-[#6B3CFF] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">One-time</span> : p.id === "pro" ? <span className="bg-[#0B0B0B] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5FF00]">Recommended</span> : null}
             </div>
-            <p className="mt-3 text-2xl font-bold tracking-tight text-[#121214]" data-testid={`plan-price-${p.id}`}>
+            <p className="font-display-narrow mt-5 text-[34px] leading-none text-[#0B0B0B]" data-testid={`plan-price-${p.id}`}>
               {inr(p.price_inr)}
               <span className="ml-1 text-xs font-medium text-[#8A8494]">{p.billing === "monthly" ? "/month" : "one-time"}</span>
             </p>

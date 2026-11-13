@@ -53,6 +53,8 @@ async def update_task(task_id: str, input: TaskUpdate, user: dict = Depends(requ
     updates = {k: v for k, v in input.model_dump(exclude_unset=True).items() if v is not None}
     if updates:
         updates["updated_at"] = utcnow()
+        if "completed" in updates:  # feeds "completed this week" in the Monday digest
+            updates["completed_at"] = updates["updated_at"] if updates["completed"] else None
         await db.tasks.update_one({"id": task_id}, {"$set": updates})
     return TaskOut(**(await _owned_task(user["id"], task_id)))
 

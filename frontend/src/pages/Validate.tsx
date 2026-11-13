@@ -63,7 +63,7 @@ function ReportBody({ report }: { report: ValidationReport }) {
       ))}
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#10B981]">Evidence available</p>
-        <ul className="mt-1 list-disc space-y-1 pl-5">{c.evidence_available?.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        <ul className="mt-1 list-disc space-y-1 pl-5">{c.evidence_available?.map((e) => <li key={e}>{e}</li>)}</ul>
       </div>
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#92400E]">Unverified assumptions</p>
@@ -77,8 +77,8 @@ function ReportBody({ report }: { report: ValidationReport }) {
               </tr>
             </thead>
             <tbody>
-              {c.unverified_assumptions?.map((a, i) => (
-                <tr key={i} className="border-b border-[#E8E4DD]/60 align-top">
+              {c.unverified_assumptions?.map((a) => (
+                <tr key={a.assumption} className="border-b border-[#E8E4DD]/60 align-top">
                   <td className="py-2 pr-3 text-[#121214]">{a.assumption}</td>
                   <td className="py-2 pr-3 text-[#5C5862]">{a.risk_if_wrong}</td>
                   <td className="py-2 text-[#5C5862]">{a.test}</td>
@@ -90,13 +90,13 @@ function ReportBody({ report }: { report: ValidationReport }) {
       </div>
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#B42318]">Risks</p>
-        <ul className="mt-1 list-disc space-y-1 pl-5">{c.risks?.map((r, i) => <li key={i}>{r}</li>)}</ul>
+        <ul className="mt-1 list-disc space-y-1 pl-5">{c.risks?.map((r) => <li key={r}>{r}</li>)}</ul>
       </div>
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A8494]">Validation checklist</p>
         <ul className="mt-1 space-y-1">
           {c.validation_checklist?.map((v, i) => (
-            <li key={i} className="flex gap-2">
+            <li key={v} className="flex gap-2">
               <span className="font-mono text-[#6B4CFF]">{String(i + 1).padStart(2, "0")}</span> {v}
             </li>
           ))}
@@ -262,8 +262,8 @@ export default function Validate() {
                     <div className="mt-4">
                       <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A8494]">Suggested experiments</p>
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        {latest.content.suggested_experiments?.map((e, i) => (
-                          <div key={i} className="rounded-lg border border-[#E8E4DD] bg-[#FBF9F6] p-3 text-xs">
+                        {latest.content.suggested_experiments?.map((e) => (
+                          <div key={e.name} className="rounded-lg border border-[#E8E4DD] bg-[#FBF9F6] p-3 text-xs">
                             <p className="text-sm font-semibold text-[#121214]">{e.name}</p>
                             <p className="mt-1 text-[#5C5862]">{e.method}</p>
                             <p className="mt-1 text-[#6B4CFF]">Success: {e.success_criteria}</p>

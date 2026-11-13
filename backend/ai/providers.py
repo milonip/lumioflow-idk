@@ -57,9 +57,10 @@ class OpenAICompatibleProvider:
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None):
         self._transport = transport  # injectable for tests
 
-    async def _post(self, path: str, payload: dict) -> dict:
-        url = f"{(config.BASE_URL or '').rstrip('/')}{path}"
-        headers = {"Authorization": f"Bearer {config.API_KEY}"}
+    async def _post(self, path: str, payload: dict, task: str) -> dict:
+        base_url, api_key = config.endpoint(task)
+        url = f"{(base_url or '').rstrip('/')}{path}"
+        headers = {"Authorization": f"Bearer {api_key}"}
         last_error = "unknown error"
         for attempt in range(config.MAX_RETRIES + 1):
             try:
@@ -92,7 +93,7 @@ class OpenAICompatibleProvider:
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
-        data = await self._post("/chat/completions", payload)
+        data = await self._post("/chat/completions", payload, task)
         try:
             text = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -103,7 +104,7 @@ class OpenAICompatibleProvider:
         model = config.ROUTES[config.TASK_EMBEDDINGS]
         if not model:
             raise AINotConfigured("Embedding model not configured (AI_MODEL_EMBEDDINGS).")
-        data = await self._post("/embeddings", {"model": model, "input": texts})
+        data = await self._post("/embeddings", {"model": model, "input": texts}, config.TASK_EMBEDDINGS)
         try:
             return [item["embedding"] for item in data["data"]]
         except (KeyError, IndexError, TypeError) as exc:
