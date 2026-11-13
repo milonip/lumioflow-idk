@@ -63,7 +63,24 @@ async def get_status_checks():
     status_checks = await db.status_checks.find().to_list(1000)
     return [StatusCheck(**status_check) for status_check in status_checks]
 
-# Include the router in the main app
+
+# ---- feature routers (all under /api) ----
+from routers import ai, auth, brand, brain, dashboard, discover, financials, launch, projects, strategy, tasks, validate  # noqa: E402
+
+api_router.include_router(auth.router)
+api_router.include_router(projects.router)
+api_router.include_router(tasks.router)
+api_router.include_router(brain.router)
+api_router.include_router(ai.router)
+api_router.include_router(discover.router)
+api_router.include_router(validate.router)
+api_router.include_router(strategy.router)
+api_router.include_router(financials.router)
+api_router.include_router(brand.router)
+api_router.include_router(launch.router)
+api_router.include_router(dashboard.router)
+
+# Include the router in the main app — keep this the last include
 app.include_router(api_router)
 
 app.add_middleware(

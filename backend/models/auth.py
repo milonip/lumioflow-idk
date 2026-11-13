@@ -1,0 +1,66 @@
+"""Auth models."""
+
+from datetime import datetime
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, EmailStr, Field
+
+from lib.auth import utcnow
+
+
+class UserOut(BaseModel):
+    id: str
+    email: str
+    name: str
+    onboarding_completed: bool = False
+    created_at: datetime
+
+
+class RegisterIn(BaseModel):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    token: str
+    password: str = Field(min_length=8, max_length=128)
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ProfileUpdateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class MessageOut(BaseModel):
+    message: str
+    reset_token: str | None = None
+
+
+class AuthOut(BaseModel):
+    user: UserOut
+
+
+def new_user_doc(email: str, name: str, password_hash: str) -> dict:
+    return {
+        "id": str(uuid4()),
+        "email": email.lower(),
+        "name": name,
+        "password_hash": password_hash,
+        "onboarding_completed": False,
+        "created_at": utcnow(),
+    }

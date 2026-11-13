@@ -19,6 +19,27 @@ logger = logging.getLogger(__name__)
 # One entry per collection: every field a route filters, sorts, or dedupes on. Applied by ensure_indexes() at startup.
 INDEXES: dict[str, list[IndexModel]] = {
     "status_checks": [IndexModel([("timestamp", DESCENDING)], name="timestamp_desc")],
+    "users": [IndexModel([("email", ASCENDING)], name="email_unique", unique=True)],
+    "sessions": [
+        IndexModel([("user_id", ASCENDING)], name="user_id"),
+        IndexModel([("expires_at", ASCENDING)], name="expires_ttl", expireAfterSeconds=0),
+    ],
+    "password_resets": [IndexModel([("expires_at", ASCENDING)], name="expires_ttl", expireAfterSeconds=0)],
+    "projects": [IndexModel([("owner_id", ASCENDING), ("updated_at", DESCENDING)], name="owner_updated")],
+    "onboarding_responses": [IndexModel([("project_id", ASCENDING)], name="project_unique", unique=True)],
+    "tasks": [IndexModel([("project_id", ASCENDING), ("created_at", DESCENDING)], name="project_created")],
+    "goals": [IndexModel([("project_id", ASCENDING), ("created_at", DESCENDING)], name="project_created")],
+    "brain_documents": [IndexModel([("project_id", ASCENDING), ("updated_at", DESCENDING)], name="project_updated")],
+    "research_reports": [IndexModel([("project_id", ASCENDING), ("created_at", DESCENDING)], name="project_created")],
+    "validation_reports": [IndexModel([("project_id", ASCENDING), ("created_at", DESCENDING)], name="project_created")],
+    "validation_experiments": [IndexModel([("project_id", ASCENDING), ("created_at", DESCENDING)], name="project_created")],
+    "strategy_docs": [IndexModel([("project_id", ASCENDING), ("updated_at", DESCENDING)], name="project_updated")],
+    "financial_assumptions": [IndexModel([("project_id", ASCENDING)], name="project_unique", unique=True)],
+    "brand_profiles": [IndexModel([("project_id", ASCENDING)], name="project_unique", unique=True)],
+    "product_docs": [IndexModel([("project_id", ASCENDING), ("updated_at", DESCENDING)], name="project_updated")],
+    "launch_plans": [IndexModel([("project_id", ASCENDING)], name="project_unique", unique=True)],
+    "conversations": [IndexModel([("project_id", ASCENDING), ("updated_at", DESCENDING)], name="project_updated")],
+    "messages": [IndexModel([("conversation_id", ASCENDING), ("created_at", ASCENDING)], name="conversation_created")],
 }
 
 
