@@ -51,14 +51,21 @@ INDEXES: dict[str, list[IndexModel]] = {
     "email_log": [IndexModel([("dedupe_key", ASCENDING)], name="dedupe_unique", unique=True)],
     "cron_runs": [IndexModel([("id", ASCENDING)], name="run_unique", unique=True)],
     "ai_usage": [IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created")],
+    "reset_requests": [IndexModel([("key", ASCENDING), ("at", DESCENDING)], name="key_at"),
+                       IndexModel([("at", ASCENDING)], name="ttl", expireAfterSeconds=3600)],
     "login_failures": [IndexModel([("email", ASCENDING), ("at", DESCENDING)], name="email_at"),
                        IndexModel([("at", ASCENDING)], name="ttl", expireAfterSeconds=3600)],
     "messages": [IndexModel([("conversation_id", ASCENDING), ("created_at", ASCENDING)], name="conversation_created")],
 }
 
 
-async def ensure_indexes() -> None:
+CRITICAL_INDEXES = ("processed_payments", "webhook_events", "email_log", "cron_runs", "users")
+
+
+async def ensure_indexes(only: tuple[str, ...] | None = None) -> None:
     for collection, models in INDEXES.items():
+        if only is not None and collection not in only:
+            continue
         for model in models:  # one at a time so a bad spec skips only itself
             try:
                 await db[collection].create_indexes([model])

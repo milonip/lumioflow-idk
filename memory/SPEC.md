@@ -110,3 +110,8 @@ product_docs, launch_plans (1/project), conversations, messages. Deleting a proj
   subscription creation, Checkout modal opens in Test Mode for ₹19,999; SMTP accepted the branded test email
   and the transactional templates. Not yet done: a completed card payment through Checkout and a webhook sent by
   Razorpay itself (the webhook URL must be added in the Razorpay Dashboard).
+- Security audit (2026-11-13) fixes: Business Brain PDF/DOCX parsing runs in a sandboxed child process
+  (lib/extract.py: CPU 15s, memory 768MB, 20s wall timeout, DOCX inflated-size cap 40MB, max 2 concurrent);
+  security headers on all /api responses; CORS only for APP_PUBLIC_URL/APP_URL/explicit CORS_ORIGINS (never "*");
+  Origin check uses that fixed allowlist + Host (not X-Forwarded-Host); payment/webhook/email unique indexes built
+  before serving; /auth/forgot throttled 3/hour per email, 10/hour per IP (collection reset_requests, TTL 1h).

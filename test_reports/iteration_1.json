@@ -1,0 +1,62 @@
+{
+  "iteration": 1,
+  "summary": "7 acceptance criteria covered end-to-end: backend pytest suite (26 pre-existing + 5 new tests across 2 new files) plus 2 new named browser checks. All checks passed except one pre-existing password-reset-throttle test, which is flaky due to cumulative per-IP quota exhaustion from repeated test-suite runs within the same hour (confirms the limiter, not an app bug).",
+  "passed": 6,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [
+    "test_security_audit.py::test_forgot_password_is_throttled is temporarily exhausted (per-IP RESET_MAX_PER_IP=10/hour shared across all test runs from localhost). It passed in the first full-suite run of this session (26/26) and fails on rerun within the same hour purely because the shared IP quota from cumulative runs was used up — not a regression. Re-run after the hourly window resets, or consider making the per-IP cap test-friendly (e.g. env override) if this needs to be re-verified sooner."
+  ],
+  "retest_needed": true,
+  "checks": [
+    {
+      "criterion": "SEC-001: Business Brain upload parses documents in a sandboxed child process",
+      "name": "test_tscheck_brain_upload.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/brain/upload real docx -> 201 with 'tea subscriptions' in content, doc appears in GET /api/brain list. .exe -> 415. 5MB+1KB file -> 413. 60MB-inflated zip-bomb docx (<5MB on disk) -> 422 in <20s while 6 concurrent GET /api/billing/plans calls from a second client returned 200 throughout (other_codes.count(200)>=4). 3 tests passed."
+    },
+    {
+      "criterion": "Upload via UI still works",
+      "name": "brain-upload-via-ui",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Registered tscheck-brainui-* user, completed onboarding, navigated to /dashboard/business-brain, uploaded a .txt via brain-file-input; uploaded file name appeared in document list. Screenshot: doc-uploaded.png"
+    },
+    {
+      "criterion": "CORS no longer reflects foreign origins with credentials",
+      "name": "test_security_audit.py::test_security_headers_and_cors",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/billing/plans with Origin: https://evil.example -> access-control-allow-origin header != https://evil.example"
+    },
+    {
+      "criterion": "Security headers on API responses",
+      "name": "test_security_audit.py::test_security_headers_and_cors",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Response headers include x-content-type-options: nosniff, x-frame-options: DENY, content-security-policy containing frame-ancestors 'none'"
+    },
+    {
+      "criterion": "Password reset rate limit",
+      "name": "test_security_audit.py::test_forgot_password_is_throttled",
+      "lane": "backend",
+      "status": "flaky",
+      "evidence": "Passed in the first full-suite run this session (codes [200,200,200,429] for 4 forgot calls to the same email, no reset token in response body). On rerun within the same hour it returned [429,429,429] because the shared per-IP quota (RESET_MAX_PER_IP=10/hr, localhost-shared across all test invocations today) was already exhausted -- confirms limiter is active, not a functional regression."
+    },
+    {
+      "criterion": "Origin check uses fixed allowlist, app still works from the real site",
+      "name": "test_tscheck_origin_check.py + signup-onboarding-add-task-flow",
+      "lane": "backend+browser",
+      "status": "passed",
+      "evidence": "Backend: cookie-authed POST /api/onboarding/complete with Origin: https://evil.example + X-Forwarded-Host: evil.example -> 403 'Cross-origin request blocked'; same flow with trusted Origin (APP_PUBLIC_URL) -> 201, then POST /api/tasks with trusted Origin -> 201 (2 tests passed). Browser: on the public preview URL, register -> onboarding (stage+4 answers+project name) -> dashboard -> add task 'tscheck-task-*' all succeeded with no 403, task visible in list. Screenshots: onboarding-summary.png, dashboard-loaded.png, task-added.png"
+    },
+    {
+      "criterion": "No regression in payments/webhooks",
+      "name": "test_saas_hardening.py::test_trial_user_access_and_tamper_resistance",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/billing/webhook with X-Razorpay-Signature: bad -> 400; GET /api/billing/status for a freshly registered user -> subscription_status: trialing, has_access true, days_left 30"
+    }
+  ]
+}

@@ -16,13 +16,15 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 # MongoDB connection
-from lib.db import client, db, ensure_indexes
+from lib.db import CRITICAL_INDEXES, client, db, ensure_indexes
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    # Unique indexes that back payment idempotency / webhook + email dedupe must exist before traffic.
+    await ensure_indexes(only=CRITICAL_INDEXES)
+    app.state.index_task = asyncio.create_task(ensure_indexes())  # the rest in background: must not block boot
     from lib.plans import seed_plans
     await seed_plans()
     yield
@@ -94,6 +96,34 @@ async def ai_error_handler(_: Request, exc: AIError):
     return JSONResponse(status_code=code, content={"detail": str(exc), "code": "ai_not_connected" if isinstance(exc, AINotConfigured) else "ai_error"})
 
 
+def _trusted_origins() -> set[str]:
+    values = [os.environ.get("APP_PUBLIC_URL", ""), os.environ.get("APP_URL", ""), *os.environ.get("CORS_ORIGINS", "").split(",")]
+    return {v.strip().strip('"').rstrip("/") for v in values if v.strip() and v.strip() != "*"}
+
+
+TRUSTED_ORIGINS = _trusted_origins()
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",  # API returns JSON only
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(key, value)
+    if request.url.path.startswith("/api/auth") or request.url.path.startswith("/api/billing"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
 # CSRF defence-in-depth: cookie is SameSite=Lax; additionally reject state-changing
 # cookie-authenticated requests whose Origin is foreign. Webhooks/crons carry no cookie.
 @app.middleware("http")
@@ -101,9 +131,8 @@ async def origin_check(request: Request, call_next):
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.cookies.get("lumio_session"):
         origin = request.headers.get("origin")
         if origin:
-            host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-            allowed = {o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"}
-            if origin.split("://", 1)[-1] != host and origin not in allowed:
+            # Fixed, server-known allowlist (never the client-influenced X-Forwarded-Host).
+            if origin.rstrip("/") not in TRUSTED_ORIGINS and origin.split("://", 1)[-1] != request.headers.get("host", ""):
                 return JSONResponse(status_code=403, content={"detail": "Cross-origin request blocked"})
     return await call_next(request)
 
@@ -114,7 +143,8 @@ app.include_router(api_router)
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    # Never pair "*" with credentials: only explicit, server-known origins (the app itself is same-origin).
+    allow_origins=sorted(TRUSTED_ORIGINS),
     allow_methods=["*"],
     allow_headers=["*"],
 )

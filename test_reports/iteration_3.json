@@ -1,0 +1,19 @@
+{
+  "mode": "retest",
+  "iteration": 3,
+  "summary": "Re-verified single criterion from iteration_2: throttle test self-containment fix in test_security_audit.py.",
+  "passed": 1,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Throttle test is self-contained (iteration_2 bug)",
+      "name": "test_security_audit.py::test_forgot_password_is_throttled",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest tests/test_security_audit.py::test_forgot_password_is_throttled -q run 3x consecutively: each -> '1 passed in 0.93s'. Module run `pytest tests/test_security_audit.py -q` 3x consecutively: each -> '4 passed in 1.5xs'. Full suite `python -m pytest -q`: '31 passed, 2 warnings in 10.65s'. Confirms test now calls load_dotenv itself and is isolated/stable."
+    }
+  ],
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false
+}

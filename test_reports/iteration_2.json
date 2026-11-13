@@ -1,0 +1,69 @@
+{
+  "iteration": 2,
+  "summary": "Retest of iteration-1 fix. Full backend suite (31 tests) passes reliably 3/3 consecutive runs including the throttle test, and all 7 previously-passing browser/backend criteria still pass. However, isolating tests/test_security_audit.py (alone, or just its one node) reliably fails 5/5 times with KeyError: 'MONGO_URL' in test_forgot_password_is_throttled -- the fix depends on os.environ being populated by load_dotenv() as a side-effect of test_tscheck_auth_flow.mint_reset_token() running earlier in the same xdist worker process, not on anything in conftest.py or the test file itself. So the test is deterministic only when the entire suite is collected together (current default); it is NOT self-contained, which violates the strict reading of 'passes on every consecutive run'. 1 bug filed (medium: brittle env dependency), 1 flaky browser check (passed on rerun), rest passed.",
+  "passed": 7,
+  "failed": 1,
+  "bugs": [
+    {
+      "severity": "medium",
+      "criterion": "Password reset throttle test is now deterministic across repeated runs",
+      "description": "test_forgot_password_is_throttled (tests/test_security_audit.py) raises KeyError: 'MONGO_URL' and fails deterministically (5/5 attempts) when the test file is run in isolation (`pytest tests/test_security_audit.py` or the single node). It only passes when the full suite is collected, because MONGO_URL/DB_NAME are injected into os.environ only as a side-effect of test_tscheck_auth_flow.py's mint_reset_token() calling load_dotenv() earlier in the same xdist worker -- not via conftest.py or this test's own setup. This is an implicit, undeclared cross-file dependency: if test file collection/order ever changes (new test file, different worker split, or someone runs just this file as the acceptance criterion literally describes), the test breaks with a KeyError instead of a throttle assertion.",
+      "evidence": "cd /app/backend && python -m pytest -q tests/test_security_audit.py -> '1 failed, 3 passed' with 'KeyError: MONGO_URL' at tests/test_security_audit.py:60, reproduced identically on 5 separate invocations (3x single-node, 2x whole-file). Full default suite (`python -m pytest -q -p no:cacheprovider`, no path arg) passed 31/31 on 3 consecutive runs including this test, because other modules in the same worker already triggered load_dotenv()."
+    }
+  ],
+  "action_items": [
+    "test_security_audit.py::test_forgot_password_is_throttled needs a self-contained MONGO_URL/DB_NAME load (e.g. load_dotenv in conftest.py, or use an existing db fixture) so it does not rely on test_tscheck_auth_flow.py running first in the same xdist worker."
+  ],
+  "retest_needed": true,
+  "checks": [
+    {
+      "criterion": "Password reset throttle test is now deterministic across repeated runs",
+      "name": "test_security_audit.py::test_forgot_password_is_throttled",
+      "lane": "backend",
+      "status": "failed",
+      "evidence": "Full default suite (all files, as run by `cd backend && python -m pytest -q -p no:cacheprovider`): 31 passed, 3 consecutive times, codes [200,200,200,429] for the 4 forgot calls. BUT running tests/test_security_audit.py alone (file or single node): 'KeyError: MONGO_URL' at line 60 (db = MongoClient(os.environ['MONGO_URL'])...), reproduced on 5/5 isolated attempts -- not self-contained, fails the strict determinism requirement."
+    },
+    {
+      "criterion": "Previously passing: sandboxed upload + zip-bomb 422",
+      "name": "test_tscheck_brain_upload.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Included in full-suite run, 31/31 passed across 3 consecutive runs (docx real-text extraction, .exe->415, zip-bomb docx-> 422 under timeout, 5MB+1KB->413)."
+    },
+    {
+      "criterion": "Previously passing: CORS no foreign-origin reflection + security headers",
+      "name": "test_security_audit.py::test_security_headers_and_cors",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Part of 31/31 passing full-suite runs (x3); GET /api/billing/plans with Origin: https://evil.example -> access-control-allow-origin != evil origin; nosniff/DENY/CSP headers present."
+    },
+    {
+      "criterion": "Previously passing: origin-check 403 for evil origin",
+      "name": "test_tscheck_origin_check.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Part of 31/31 passing full-suite runs (x3); cookie-authed POST with Origin: https://evil.example + X-Forwarded-Host: evil.example -> 403 'Cross-origin request blocked'; trusted origin -> 201."
+    },
+    {
+      "criterion": "Previously passing: webhook bad signature 400 / no payments regression",
+      "name": "test_saas_hardening.py::test_trial_user_access_and_tamper_resistance",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Part of 31/31 passing full-suite runs (x3); POST /api/billing/webhook with X-Razorpay-Signature: bad -> 400; fresh user billing status trialing/has_access true."
+    },
+    {
+      "criterion": "Previously passing: sandboxed upload via UI",
+      "name": "brain-upload-via-ui",
+      "lane": "browser",
+      "status": "flaky",
+      "evidence": "1st re-run failed: Playwright strict-mode violation -- getByText(filename) matched 3 elements (recent-list item, doc-open item, and a toast notification all containing the same filename) causing a timing-sensitive ambiguity, not a data/app bug (screenshot: brain-upload-via-ui-failure.png). Re-ran twice more: both passed, uploaded filename visible in document list (screenshot: brain-upload-via-ui-doc-uploaded.png). Classified flaky per retest rule (passed on rerun); underlying cause is a toast-overlap locator race in the check script, not an application defect."
+    },
+    {
+      "criterion": "Previously passing: register->onboarding->dashboard->task flow",
+      "name": "signup-onboarding-add-task-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran via public preview URL: register -> onboarding (stage + 4 answers + project name) -> dashboard -> add task 'tscheck-task-*' all succeeded; task visible in list. Screenshots: onboarding-summary.png, dashboard-loaded.png, task-added.png"
+    }
+  ]
+}

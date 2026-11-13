@@ -140,15 +140,33 @@ async def change_password(input: PasswordChangeIn, request: Request, user: dict 
     return MessageOut(message="Password updated")
 
 
+RESET_MAX_PER_EMAIL = 3   # per hour
+RESET_MAX_PER_IP = 10     # per hour
+
+
+async def _reset_throttled(email: str, ip: str) -> bool:
+    since = utcnow() - timedelta(hours=1)
+    if (await db.reset_requests.count_documents({"key": f"email:{email}", "at": {"$gte": since}}) >= RESET_MAX_PER_EMAIL
+            or await db.reset_requests.count_documents({"key": f"ip:{ip}", "at": {"$gte": since}}) >= RESET_MAX_PER_IP):
+        return True
+    now = utcnow()
+    await db.reset_requests.insert_many([{"key": f"email:{email}", "at": now}, {"key": f"ip:{ip}", "at": now}])
+    return False
+
+
 @router.post("/forgot", response_model=MessageOut)
-async def forgot(input: ForgotIn):
+async def forgot(input: ForgotIn, request: Request):
     """Always the same answer so the endpoint can't probe which emails exist.
     The reset token is ONLY ever delivered by email — never in the API response."""
     generic = "If an account exists for that email, we've sent a link to reset the password."
     if not email_configured():
         return MessageOut(message="Password reset emails aren't available yet — email delivery hasn't been configured. "
                                   "Please contact support@lumioflow.io.")
-    user = await db.users.find_one({"email": input.email.lower().strip()})
+    email = input.email.lower().strip()
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    if await _reset_throttled(email, ip):
+        raise HTTPException(status_code=429, detail="Too many reset requests. Please wait an hour and try again.")
+    user = await db.users.find_one({"email": email})
     if user:
         token = await create_reset_token(user["id"])
         await send_email(user, "password_reset", f"reset:{token[:16]}", token=token)

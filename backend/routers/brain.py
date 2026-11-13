@@ -3,8 +3,8 @@ reads from this collection for context."""
 
 import re
 
-import io
 
+from lib.extract import MAX_UPLOAD_BYTES, ExtractionError, extract_text
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 
 from lib.auth import owned_project, require_user, utcnow
@@ -75,23 +75,6 @@ async def create_doc(input: BrainDocCreate, background: BackgroundTasks, user: d
     return BrainDocOut(**doc)
 
 
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-
-
-def _extract_text(filename: str, data: bytes) -> str:
-    name = filename.lower()
-    if name.endswith(".pdf"):
-        from pypdf import PdfReader
-        reader = PdfReader(io.BytesIO(data))
-        return "\n".join((page.extract_text() or "") for page in reader.pages[:200])
-    if name.endswith(".docx"):
-        from docx import Document
-        return "\n".join(p.text for p in Document(io.BytesIO(data)).paragraphs)
-    if name.endswith((".txt", ".md", ".csv", ".json")):
-        return data.decode("utf-8", errors="replace")
-    raise HTTPException(status_code=415, detail="Supported files: PDF, DOCX, TXT, MD, CSV, JSON.")
-
-
 @router.post("/upload", response_model=BrainDocOut, status_code=201)
 async def upload_doc(
     background: BackgroundTasks,
@@ -104,11 +87,9 @@ async def upload_doc(
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File too large (max 5 MB).")
     try:
-        text = _extract_text(file.filename or "", data).strip()
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=422, detail="Could not read this file. Is it a valid, non-encrypted document?")
+        text = (await extract_text(file.filename or "", data)).strip()  # sandboxed child process
+    except ExtractionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail)
     if not text:
         raise HTTPException(status_code=422, detail="No readable text found (scanned PDFs need OCR, which isn't supported yet).")
     doc = new_brain_doc(user["id"], {
