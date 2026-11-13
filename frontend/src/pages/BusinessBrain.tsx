@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "@/lib/api";
 import type { BrainDoc, BrainSummary } from "@/types";
 import { useDash } from "@/components/DashboardLayout";
 import { ConfirmDialog, EmptyState, NoProject, PageHeader, SectionCard, SkeletonBlock, formatDate } from "@/components/shared";
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 export const CATEGORIES: Record<string, string> = {
   idea: "Business idea",
@@ -94,18 +94,22 @@ export default function BusinessBrain() {
     },
   });
 
-  const onFile = async (file: File) => {
-    const isText = file.type.startsWith("text/") || /\.(md|txt|csv|json)$/i.test(file.name);
-    if (!isText) {
-      toast.error("Only text files (.txt, .md, .csv, .json) are supported right now. PDF/DOCX upload is coming soon.");
-      return;
-    }
-    if (file.size > 200_000) {
-      toast.error("File is too large — keep uploads under 200 KB of text.");
-      return;
-    }
-    const text = await file.text();
-    save.mutate({ title: file.name.slice(0, 160), category: "document", content: text.slice(0, 20000), tags: "upload" });
+  const upload = useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("project_id", projectId ?? "");
+      form.append("file", file);
+      return apiUpload<BrainDoc>("/brain/upload", form);
+    },
+    onSuccess: (d) => {
+      invalidate();
+      toast.success(`"${d.title}" added to your Business Brain`);
+    },
+    onError: (e) => toast.error(errorFrom(e)),
+  });
+  const onFile = (file: File) => {
+    if (file.size > 5 * 1024 * 1024) return toast.error("File too large (max 5 MB).");
+    upload.mutate(file);
   };
 
   if (!projectId) return <NoProject />;
@@ -121,17 +125,17 @@ export default function BusinessBrain() {
         <input
           ref={fileRef}
           type="file"
-          accept=".txt,.md,.csv,.json,text/*"
+          accept=".pdf,.docx,.txt,.md,.csv,.json"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) void onFile(f);
+            if (f) onFile(f);
             e.target.value = "";
           }}
           data-testid="brain-file-input"
         />
         <Button variant="outline" onClick={() => fileRef.current?.click()} data-testid="brain-upload-button">
-          <Upload className="h-4 w-4" /> Upload
+          <Upload className="h-4 w-4" /> {upload.isPending ? "Uploading…" : "Upload PDF / Word / text"}
         </Button>
         <Button onClick={() => setEditing({ title: "", category: "note", content: "", tags: "" })} data-testid="brain-new-button">
           <Plus className="h-4 w-4" /> New record

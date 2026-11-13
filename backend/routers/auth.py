@@ -2,7 +2,12 @@
 
 import re
 
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+
+from lib.email import send_email
+from lib.subscription import new_subscription
 
 from lib.auth import (
     clear_session_cookie,
@@ -24,6 +29,7 @@ from models.auth import (
     MessageOut,
     PasswordChangeIn,
     ProfileUpdateIn,
+    ActiveProjectIn,
     RegisterIn,
     ResetIn,
     UserOut,
@@ -43,11 +49,22 @@ def _user_out(user: dict) -> UserOut:
         name=user["name"],
         onboarding_completed=user.get("onboarding_completed", False),
         created_at=user["created_at"],
+        is_admin=user.get("is_admin", False),
+        active_project_id=user.get("active_project_id"),
     )
 
 
+def _secure(request: Request) -> bool:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    return proto == "https"
+
+
+LOGIN_WINDOW = timedelta(minutes=15)
+LOGIN_MAX_FAILURES = 10
+
+
 @router.post("/register", response_model=AuthOut, status_code=201)
-async def register(input: RegisterIn, response: Response):
+async def register(input: RegisterIn, request: Request, response: Response):
     email = input.email.lower().strip()
     if not EMAIL_RE.match(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
@@ -55,16 +72,27 @@ async def register(input: RegisterIn, response: Response):
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
     user = new_user_doc(email, input.name.strip(), hash_password(input.password))
     await db.users.insert_one(user)
-    set_session_cookie(response, await create_session(user["id"]))
+    # 30-day full-access trial starts at account creation (server clock).
+    sub = new_subscription(user["id"], user["created_at"])
+    await db.subscriptions.insert_one(dict(sub))
+    await send_email(user, "welcome", f"welcome:{user['id']}")
+    await send_email(user, "trial_started", f"trial_started:{user['id']}", trial_end=sub["trial_end_date"].date().isoformat())
+    set_session_cookie(response, await create_session(user["id"]), _secure(request))
     return AuthOut(user=_user_out(user))
 
 
 @router.post("/login", response_model=AuthOut)
-async def login(input: LoginIn, response: Response):
-    user = await db.users.find_one({"email": input.email.lower().strip()})
+async def login(input: LoginIn, request: Request, response: Response):
+    email = input.email.lower().strip()
+    since = utcnow() - LOGIN_WINDOW
+    if await db.login_failures.count_documents({"email": email, "at": {"$gte": since}}) >= LOGIN_MAX_FAILURES:
+        raise HTTPException(status_code=429, detail="Too many failed attempts. Try again in 15 minutes or reset your password.")
+    user = await db.users.find_one({"email": email})
     if not user or not verify_password(input.password, user["password_hash"]):
+        await db.login_failures.insert_one({"email": email, "at": utcnow()})
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
-    set_session_cookie(response, await create_session(user["id"]))
+    await db.login_failures.delete_many({"email": email})
+    set_session_cookie(response, await create_session(user["id"]), _secure(request))
     return AuthOut(user=_user_out(user))
 
 
@@ -89,13 +117,23 @@ async def update_profile(input: ProfileUpdateIn, user: dict = Depends(require_us
     return _user_out(user)
 
 
+@router.put("/active-project", response_model=UserOut)
+async def set_active_project(input: ActiveProjectIn, user: dict = Depends(require_user)):
+    if not await db.projects.find_one({"id": input.project_id, "owner_id": user["id"]}):
+        raise HTTPException(status_code=404, detail="Project not found")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"active_project_id": input.project_id}})
+    user["active_project_id"] = input.project_id
+    return _user_out(user)
+
+
 @router.post("/password", response_model=MessageOut)
-async def change_password(input: PasswordChangeIn, user: dict = Depends(require_user)):
+async def change_password(input: PasswordChangeIn, request: Request, user: dict = Depends(require_user)):
     if not verify_password(input.current_password, user["password_hash"]):
         raise HTTPException(status_code=400, detail="Current password is incorrect.")
     await db.users.update_one(
         {"id": user["id"]}, {"$set": {"password_hash": hash_password(input.new_password)}}
     )
+    await db.sessions.delete_many({"user_id": user["id"], "id": {"$ne": request.cookies.get("lumio_session")}})
     return MessageOut(message="Password updated")
 
 

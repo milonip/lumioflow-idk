@@ -9,14 +9,13 @@ import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { apiGet, apiPost } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { setActiveProjectId } from "@/lib/project";
 import type { OnboardingOut, Project, Stage, User } from "@/types";
 import Lumio from "@/components/Lumio";
 import type { LumioMood } from "@/components/Lumio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 interface StageDef {
   id: Stage;
@@ -156,9 +155,8 @@ export default function Onboarding() {
       }),
     onSuccess: (project) => {
       sessionStorage.removeItem(DRAFT_KEY);
-      setActiveProjectId(project.id);
       // Update the session cache first so the dashboard guard doesn't bounce us back here.
-      queryClient.setQueryData<User>(["me"], (old) => (old ? { ...old, onboarding_completed: true } : old));
+      queryClient.setQueryData<User>(["me"], (old) => (old ? { ...old, onboarding_completed: true, active_project_id: project.id } : old));
       queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       toast.success(editProjectId ? "Project profile updated" : `Workspace ready — welcome to ${project.name}`);
       navigate("/dashboard", { replace: true });

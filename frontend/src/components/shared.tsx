@@ -79,23 +79,16 @@ export function StatCard({
   );
 }
 
-export function AiModeBadge({ mode, provider }: { mode: "connected" | "demo"; provider?: string }) {
-  if (mode === "connected") {
-    return (
-      <Badge className="border-[#6B4CFF]/25 bg-[#6B4CFF]/10 text-[#3B22B8]" data-testid="ai-mode-badge">
-        AI connected{provider ? ` · ${provider}` : ""}
-      </Badge>
-    );
-  }
-  return (
-    <Badge
-      className="border-[#F59E0B]/40 bg-[#FEF3C7] text-[#92400E]"
-      data-testid="ai-mode-badge"
-      title="AI outputs are template-based until a provider is configured"
-    >
-      Demo AI
-    </Badge>
-  );
+export function AiModeBadge({ mode, provider }: { mode: string; provider?: string }) {
+  const map: Record<string, [string, string]> = {
+    connected: [`AI connected${provider ? ` · ${provider}` : ""}`, "border-[#6B4CFF]/25 bg-[#6B4CFF]/10 text-[#3B22B8]"],
+    demo: ["Demo AI (dev)", "border-[#F59E0B]/40 bg-[#FEF3C7] text-[#92400E]"],
+    configured_unverified: ["AI not yet verified", "border-[#F59E0B]/40 bg-[#FEF3C7] text-[#92400E]"],
+    error: ["AI connection failing", "border-[#EF4444]/30 bg-[#FEECEC] text-[#B42318]"],
+    not_configured: ["AI not connected", "border-[#E8E4DD] bg-[#F4F0EB] text-[#5C5862]"],
+  };
+  const [label, cls] = map[mode] ?? map.not_configured;
+  return <Badge className={cls} data-testid="ai-mode-badge">{label}</Badge>;
 }
 
 export function ConfirmDialog({
@@ -176,7 +169,7 @@ export function ProviderNote({ provider }: { provider: string }) {
   }
   return (
     <p className="rounded-lg border border-[#6B4CFF]/25 bg-[#EDE8FF] px-3 py-2 text-xs leading-relaxed text-[#3B22B8]" data-testid="provider-note-ai">
-      <strong>AI-generated assumptions.</strong> Produced by your configured model from your project context. Nothing
+      <strong>AI-generated assumptions.</strong> Produced by {provider === "openai_compatible" ? "your configured model" : provider} from your project context. Nothing
       here is verified research — confirm facts and figures with primary sources before acting.
     </p>
   );

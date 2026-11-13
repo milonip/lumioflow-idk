@@ -18,18 +18,15 @@ import {
   Rocket,
   Settings as SettingsIcon,
   Target,
+  Home,
+  CreditCard,
+  ShieldCheck,
 } from "lucide-react";
 import { apiPost } from "@/lib/api";
 import { endSession } from "@/lib/session";
 import { useMe } from "@/lib/auth";
-import {
-  getStoredProjectId,
-  pickActiveProject,
-  setActiveProjectId,
-  useAiStatus,
-  useProjects,
-  useSyncActiveProject,
-} from "@/lib/project";
+import { pickActiveProject, saveActiveProject, useAiStatus, useBilling, useProjects } from "@/lib/project";
+import TrialNotice from "@/components/TrialNotice";
 import type { AiStatus, Project, Stage, User } from "@/types";
 import { STAGE_LABELS } from "@/types";
 import Lumio from "@/components/Lumio";
@@ -97,14 +94,23 @@ const NAV = [
   },
   {
     section: "Account",
-    items: [{ to: "/dashboard/settings", label: "Settings", icon: SettingsIcon, testid: "nav-settings" }],
+    items: [
+      { to: "/billing", label: "Billing", icon: CreditCard, testid: "nav-billing" },
+      { to: "/dashboard/settings", label: "Settings", icon: SettingsIcon, testid: "nav-settings" },
+      { to: "/", label: "Home", icon: Home, end: true, testid: "nav-home" },
+    ],
   },
 ];
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+const ADMIN_GROUP = {
+  section: "Admin",
+  items: [{ to: "/admin", label: "Admin console", icon: ShieldCheck, end: true, testid: "nav-admin" }],
+};
+
+function NavLinks({ onNavigate, isAdmin }: { onNavigate?: () => void; isAdmin?: boolean }) {
   return (
-    <nav className="flex flex-1 flex-col gap-5 px-3 py-4" data-testid="sidebar-nav">
-      {NAV.map((group) => (
+    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4" data-testid="sidebar-nav">
+      {(isAdmin ? [...NAV, ADMIN_GROUP] : NAV).map((group) => (
         <div key={group.section}>
           <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8494]">
             {group.section}
@@ -234,19 +240,22 @@ export default function DashboardLayout() {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
-  const [activeId, setActiveId] = useState<string | null>(() => getStoredProjectId());
-  const activeProject = projects?.find((p) => p.id === activeId) ?? pickActiveProject(projects);
-  useSyncActiveProject(projects, activeProject?.id);
+  const { data: billing } = useBilling();
+  const queryClient = useQueryClient();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const activeProject = pickActiveProject(projects, activeId ?? me?.active_project_id);
 
   const selectProject = (id: string) => {
-    setActiveProjectId(id);
     setActiveId(id);
+    saveActiveProject(id)
+      .then((u) => queryClient.setQueryData(["me"], u))
+      .catch(() => toast.error("Couldn't remember this project choice"));
   };
 
   const sidebarBody = (onNavigate?: () => void) => (
     <div className="flex h-full flex-col bg-[#F4F0EB]">
       <Brand compact={false} />
-      <NavLinks onNavigate={onNavigate} />
+      <NavLinks onNavigate={onNavigate} isAdmin={me?.is_admin} />
       <div className="border-t border-[#E2DDD3] p-4">
         {aiStatus ? <AiModeBadge mode={aiStatus.mode} provider={aiStatus.provider} /> : null}
       </div>
@@ -315,6 +324,7 @@ export default function DashboardLayout() {
           </div>
 
           <div className="flex items-center gap-2">
+            {billing ? <TrialNotice billing={billing} variant="chip" /> : null}
             {activeProject ? (
               <span
                 data-testid="active-project-stage"
@@ -355,6 +365,7 @@ export default function DashboardLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
+          {billing ? <TrialNotice billing={billing} variant="banner" /> : null}
           <Outlet context={{ me, activeProject, projects: projects ?? [], aiStatus, selectProject }} />
         </main>
       </div>

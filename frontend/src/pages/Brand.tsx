@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 const DOC_TYPES: Record<string, { label: string; template: string }> = {
   mvp_scope: {
@@ -219,7 +219,7 @@ function ProductTab({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     setDraft(selected ? { title: selected.title, content: selected.content } : null);
-  }, [selected?.id, selected?.updated_at]);
+  }, [selected]);
 
   const create = useMutation({
     mutationFn: () =>

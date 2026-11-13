@@ -42,6 +42,7 @@ async def list_projects(user: dict = Depends(require_user)):
 async def create_project(input: ProjectCreate, user: dict = Depends(require_user)):
     doc = new_project_doc(user["id"], input.name.strip(), input.description.strip(), input.stage)
     await db.projects.insert_one(doc)
+    await db.users.update_one({"id": user["id"]}, {"$set": {"active_project_id": doc["id"]}})
     return ProjectOut(**doc)
 
 
@@ -131,7 +132,7 @@ async def onboarding_complete(input: OnboardingCompleteIn, user: dict = Depends(
         await db.brain_documents.insert_many(brain_docs)
 
     await db.projects.update_one({"id": project_id}, {"$set": {"updated_at": now}})
-    await db.users.update_one({"id": user["id"]}, {"$set": {"onboarding_completed": True}})
+    await db.users.update_one({"id": user["id"]}, {"$set": {"onboarding_completed": True, "active_project_id": project_id}})
     return await _project_out(user["id"], project_id)
 
 

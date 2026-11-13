@@ -1,13 +1,14 @@
 """Financials: real formulas on user inputs, INR default, currency switchable."""
 
 import httpx
+from tests.helpers import make_test_password
 
 from .helpers import rand_suffix
 
 
 def _setup_project(client: httpx.Client) -> str:
     email = f"tscheck-fin-{rand_suffix()}@lumioflow.com"
-    r = client.post("/auth/register", json={"email": email, "name": "Fin Check", "password": "password123"})
+    r = client.post("/auth/register", json={"email": email, "name": "Fin Check", "password": make_test_password()})
     assert r.status_code == 201, r.text
 
     r = client.post("/projects", json={"name": f"tscheck-fin-proj-{rand_suffix()}"})

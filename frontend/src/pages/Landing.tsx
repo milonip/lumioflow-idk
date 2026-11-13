@@ -1,7 +1,7 @@
 // Marketing landing page. Static by design — must render fully with no backend.
-import { Link, Navigate } from "react-router-dom";
-import { Compass, FlaskConical, IndianRupee, MessageCircle, Palette, Rocket, Target } from "lucide-react";
-import { Splash, useMe } from "@/lib/auth";
+import { Link } from "react-router-dom";
+import { Compass, FlaskConical, IndianRupee, Palette, Rocket, Target } from "lucide-react";
+import { PublicLayout } from "@/pages/Public";
 import { buttonVariants } from "@/components/ui/button";
 import Lumio from "@/components/Lumio";
 
@@ -15,27 +15,9 @@ const MODULES = [
 ];
 
 export default function Landing() {
-  const { data: me, isLoading } = useMe();
-  if (isLoading) return <Splash label="Waking Lumio up…" />;
-  if (me) return <Navigate to="/dashboard" replace />;
-
   return (
-    <div className="min-h-svh bg-[#FAF8F5] text-[#121214]" data-testid="landing-page">
-      {/* Header */}
-      <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5">
-        <div className="flex items-center gap-2">
-          <img src="/lumio/lumio-hero-point.png" alt="Lumio" className="h-8 w-8 object-contain" />
-          <span className="text-base font-bold tracking-tight">LumioFlow</span>
-        </div>
-        <nav className="flex items-center gap-2">
-          <Link to="/login" className={buttonVariants({ variant: "ghost", size: "sm" })} data-testid="landing-login-link">
-            Log in
-          </Link>
-          <Link to="/register" className={buttonVariants({ size: "sm" })} data-testid="landing-register-link">
-            Start building
-          </Link>
-        </nav>
-      </header>
+    <PublicLayout>
+      <div data-testid="landing-page">
 
       {/* Hero — asymmetric split */}
       <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pb-16 pt-10 lg:grid-cols-[7fr_5fr] lg:pt-16">
@@ -55,13 +37,13 @@ export default function Landing() {
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <Link to="/register" className={buttonVariants({ size: "lg" })} data-testid="hero-start-button">
-              Create your workspace
+              Try Now — 30 days free
             </Link>
             <Link to="/login" className={buttonVariants({ variant: "outline", size: "lg" })} data-testid="hero-login-button">
               I already have an account
             </Link>
           </div>
-          <p className="mt-4 text-xs text-[#8A8494]">Free while in preview · No credit card · Your data stays yours</p>
+          <p className="mt-4 text-xs text-[#8A8494]">30-day full-access trial · No card required · Your data stays yours</p>
         </div>
         <div className="relative mx-auto max-w-sm lg:max-w-none">
           <div className="rounded-2xl border border-[#E8E4DD] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
@@ -139,14 +121,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <footer className="border-t border-[#E8E4DD] py-8">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 text-xs text-[#8A8494]">
-          <span>© {new Date().getFullYear()} LumioFlow — the AI co-founder for founders.</span>
-          <span className="flex items-center gap-1.5">
-            Built with <MessageCircle className="h-3.5 w-3.5 text-[#6B4CFF]" /> by Lumio
-          </span>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </PublicLayout>
   );
 }

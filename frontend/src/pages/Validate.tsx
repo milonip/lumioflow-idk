@@ -31,7 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 const STATUS_STYLES: Record<ExperimentStatus, string> = {
   planned: "border-[#E8E4DD] bg-[#F4F0EB] text-[#5C5862]",

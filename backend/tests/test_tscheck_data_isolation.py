@@ -1,6 +1,7 @@
 """Data isolation between users: User B cannot see/access User A's project."""
 
 import httpx
+from tests.helpers import make_test_password
 
 from .helpers import rand_suffix
 
@@ -9,7 +10,7 @@ def test_user_b_cannot_access_user_a_project(client: httpx.Client, aclient=None)
     # User A, in one cookie-jar client
     with httpx.Client(base_url=client.base_url, timeout=30.0) as client_a:
         email_a = f"tscheck-iso-a-{rand_suffix()}@lumioflow.com"
-        r = client_a.post("/auth/register", json={"email": email_a, "name": "Iso A", "password": "password123"})
+        r = client_a.post("/auth/register", json={"email": email_a, "name": "Iso A", "password": make_test_password()})
         assert r.status_code == 201, r.text
 
         proj_name = f"tscheck-iso-proj-{rand_suffix()}"
@@ -19,7 +20,7 @@ def test_user_b_cannot_access_user_a_project(client: httpx.Client, aclient=None)
 
         with httpx.Client(base_url=client.base_url, timeout=30.0) as client_b:
             email_b = f"tscheck-iso-b-{rand_suffix()}@lumioflow.com"
-            r = client_b.post("/auth/register", json={"email": email_b, "name": "Iso B", "password": "password123"})
+            r = client_b.post("/auth/register", json={"email": email_b, "name": "Iso B", "password": make_test_password()})
             assert r.status_code == 201, r.text
 
             # B's project list must not contain A's project

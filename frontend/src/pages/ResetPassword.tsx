@@ -8,7 +8,8 @@ import type { MessageOut } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthError, AuthShell, errorFrom } from "@/pages/Login";
+import { AuthError, AuthShell } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 export default function ResetPassword() {
   const navigate = useNavigate();

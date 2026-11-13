@@ -23,6 +23,8 @@ from lib.db import client, db, ensure_indexes
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    from lib.plans import seed_plans
+    await seed_plans()
     yield
     app.state.index_task.cancel()  # stop a build still running before its client closes
     with suppress(asyncio.CancelledError):
@@ -65,20 +67,46 @@ async def get_status_checks():
 
 
 # ---- feature routers (all under /api) ----
-from routers import ai, auth, brand, brain, dashboard, discover, financials, launch, projects, strategy, tasks, validate  # noqa: E402
+from fastapi import Depends, Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+from ai.providers import AIError, AINotConfigured, AIRateLimited  # noqa: E402
+from lib.subscription import require_subscription  # noqa: E402
+from routers import (  # noqa: E402
+    admin, ai, auth, billing, brand, brain, cron, dashboard, discover, financials, launch, projects, strategy, tasks, validate,
+)
 
+# Open to any authenticated user regardless of subscription (login, billing, status).
 api_router.include_router(auth.router)
-api_router.include_router(projects.router)
-api_router.include_router(tasks.router)
-api_router.include_router(brain.router)
-api_router.include_router(ai.router)
-api_router.include_router(discover.router)
-api_router.include_router(validate.router)
-api_router.include_router(strategy.router)
-api_router.include_router(financials.router)
-api_router.include_router(brand.router)
-api_router.include_router(launch.router)
-api_router.include_router(dashboard.router)
+api_router.include_router(billing.router)
+api_router.include_router(admin.router)
+api_router.include_router(cron.router)
+api_router.include_router(ai.status_router)
+
+# Paid product APIs: every route checks the subscription server-side (402 when expired).
+PAID = [Depends(require_subscription)]
+for module in (projects, tasks, brain, ai, discover, validate, strategy, financials, brand, launch, dashboard):
+    api_router.include_router(module.router, dependencies=PAID)
+
+
+@app.exception_handler(AIError)
+async def ai_error_handler(_: Request, exc: AIError):
+    code = 429 if isinstance(exc, AIRateLimited) else 503
+    return JSONResponse(status_code=code, content={"detail": str(exc), "code": "ai_not_connected" if isinstance(exc, AINotConfigured) else "ai_error"})
+
+
+# CSRF defence-in-depth: cookie is SameSite=Lax; additionally reject state-changing
+# cookie-authenticated requests whose Origin is foreign. Webhooks/crons carry no cookie.
+@app.middleware("http")
+async def origin_check(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.cookies.get("lumio_session"):
+        origin = request.headers.get("origin")
+        if origin:
+            host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+            allowed = {o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"}
+            if origin.split("://", 1)[-1] != host and origin not in allowed:
+                return JSONResponse(status_code=403, content={"detail": "Cross-origin request blocked"})
+    return await call_next(request)
+
 
 # Include the router in the main app — keep this the last include
 app.include_router(api_router)

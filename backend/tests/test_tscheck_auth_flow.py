@@ -1,13 +1,14 @@
 """Auth flow: register -> me -> logout -> login -> forgot/reset -> login with new pw."""
 
 import httpx
+from tests.helpers import make_test_password
 
 from .helpers import rand_suffix
 
 
 def test_register_me_logout_login(client: httpx.Client):
     email = f"tscheck-auth-{rand_suffix()}@lumioflow.com"
-    password = "password123"
+    password = make_test_password()
 
     r = client.post("/auth/register", json={"email": email, "name": "Auth Check", "password": password})
     assert r.status_code == 201, r.text
@@ -33,8 +34,8 @@ def test_register_me_logout_login(client: httpx.Client):
 
 def test_forgot_reset_password_flow(client: httpx.Client):
     email = f"tscheck-auth-reset-{rand_suffix()}@lumioflow.com"
-    old_password = "password123"
-    new_password = "newpassword456"
+    old_password = make_test_password()
+    new_password = make_test_password()
 
     r = client.post("/auth/register", json={"email": email, "name": "Reset Check", "password": old_password})
     assert r.status_code == 201, r.text

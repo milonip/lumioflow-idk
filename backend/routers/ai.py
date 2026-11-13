@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from ai import service as ai_service
 from lib.auth import owned_project, require_user, utcnow
 from lib.db import db
+from lib.retrieval import retrieve
 from models.ai import (
     AiStatusOut,
     ChatIn,
@@ -16,6 +17,7 @@ from models.ai import (
 )
 
 router = APIRouter(prefix="/ai", tags=["ai"])
+status_router = APIRouter(prefix="/ai", tags=["ai"])
 
 
 async def _owned_conversation(user_id: str, conversation_id: str) -> dict:
@@ -25,9 +27,9 @@ async def _owned_conversation(user_id: str, conversation_id: str) -> dict:
     return conv
 
 
-@router.get("/status", response_model=AiStatusOut)
+@status_router.get("/status", response_model=AiStatusOut)
 async def ai_status():
-    return AiStatusOut(**ai_service.mode())
+    return AiStatusOut(**(await ai_service.status()))
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
@@ -68,26 +70,23 @@ async def chat(input: ChatIn, user: dict = Depends(require_user)):
     )
     await db.messages.insert_one(user_message)
 
-    # Build Business Brain context: keyword overlap with the message first, recency as tiebreak.
-    all_docs = await db.brain_documents.find({"project_id": input.project_id}).to_list(200)
-    words = {w.lower() for w in input.message.split() if len(w) > 3}
-    scored = []
-    for doc in all_docs:
-        text = f"{doc.get('title', '')} {doc.get('content', '')}".lower()
-        overlap = len(words & set(text.split()))
-        scored.append((overlap, doc))
-    scored.sort(key=lambda pair: (pair[0], pair[1].get("updated_at")), reverse=True)
-    brain_docs = [doc for _, doc in scored[:6]]
+    brain_docs, _method = await retrieve(user["id"], input.project_id, input.message)
 
     history = await db.messages.find({"conversation_id": conversation["id"]}).sort("created_at", 1).to_list(20)
-    reply, provider_name = await ai_service.chat_reply(
-        project_name=project["name"],
-        stage=project.get("stage", ""),
-        description=project.get("description", ""),
-        brain_docs=brain_docs,
-        recent_messages=history,
-        message=input.message.strip(),
-    )
+    try:
+        reply, provider_name = await ai_service.chat_reply(
+            project_name=project["name"],
+            stage=project.get("stage", ""),
+            description=project.get("description", ""),
+            brain_docs=brain_docs,
+            recent_messages=history,
+            message=input.message.strip(),
+        )
+    except ai_service.AIError:
+        await db.messages.delete_one({"id": user_message["id"]})
+        if not input.conversation_id:
+            await db.conversations.delete_one({"id": conversation["id"]})
+        raise
 
     assistant_message = new_message(
         conversation["id"], input.project_id, user["id"], "assistant", reply, provider_name

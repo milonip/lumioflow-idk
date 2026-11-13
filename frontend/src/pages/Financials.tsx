@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 type Scenario = "pessimistic" | "base" | "optimistic";
 
@@ -69,14 +69,14 @@ function LineItems({
         <Button
           variant="ghost"
           size="xs"
-          onClick={() => onChange([...items, { name: "", amount: 0, month: 0 }])}
+          onClick={() => onChange([...items, { id: crypto.randomUUID(), name: "", amount: 0, month: 0 }])}
           data-testid={`${testPrefix}-add`}
         >
           <Plus className="h-3 w-3" /> Add
         </Button>
       </div>
       {items.map((it, i) => (
-        <div key={i} className="flex gap-2">
+        <div key={it.id} className="flex gap-2">
           <Input
             value={it.name}
             onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
@@ -314,8 +314,8 @@ export default function Financials() {
                 </SectionCard>
                 <SectionCard title="Key insights" testId="financials-insights">
                   <ul className="flex flex-col gap-2 text-sm">
-                    {p.insights.map((t, i) => (
-                      <li key={i} className="flex gap-2">
+                    {p.insights.map((t) => (
+                      <li key={t} className="flex gap-2">
                         <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#121214]" />
                         <span className="text-[#121214]">{t}</span>
                       </li>

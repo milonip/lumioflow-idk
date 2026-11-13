@@ -41,8 +41,8 @@ async def generate_report(input: ValidationRequest, user: dict = Depends(require
         content, provider = await ai_service.generate_structured(
             "validate", {"idea": input.idea, "customer": input.customer, "solution": input.solution}
         )
-    except AIError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    except AIError:
+        raise
 
     now = utcnow()
     doc = {

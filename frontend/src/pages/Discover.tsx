@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -47,8 +47,8 @@ export function ReportView({ report }: { report: DiscoverReport }) {
       </Block>
       <Block title="Customer problems — assumptions to verify">
         <ul className="flex flex-col gap-2">
-          {c.customer_problems?.map((p, i) => (
-            <li key={i} className="text-sm">
+          {c.customer_problems?.map((p) => (
+            <li key={p.problem} className="text-sm">
               <p className="text-[#121214]">Assumption: {p.problem}</p>
               <p className="text-xs text-[#6B4CFF]">Verify by: {p.verify_by}</p>
             </li>
@@ -57,8 +57,8 @@ export function ReportView({ report }: { report: DiscoverReport }) {
       </Block>
       <Block title="Potential opportunities">
         <ul className="flex flex-col gap-2">
-          {c.opportunities?.map((o, i) => (
-            <li key={i} className="text-sm">
+          {c.opportunities?.map((o) => (
+            <li key={o.opportunity} className="text-sm">
               <p className="font-medium text-[#121214]">{o.opportunity}</p>
               <p className="text-xs text-[#5C5862]">{o.why}</p>
             </li>
@@ -67,8 +67,8 @@ export function ReportView({ report }: { report: DiscoverReport }) {
       </Block>
       <Block title="Target customers (draft personas)">
         <div className="grid gap-3 sm:grid-cols-2">
-          {c.target_customers?.map((p, i) => (
-            <div key={i} className="rounded-lg border border-[#E8E4DD] bg-[#FBF9F6] p-3 text-sm">
+          {c.target_customers?.map((p) => (
+            <div key={p.persona} className="rounded-lg border border-[#E8E4DD] bg-[#FBF9F6] p-3 text-sm">
               <p className="font-semibold text-[#121214]">{p.persona}</p>
               <p className="mt-1 text-xs text-[#5C5862]">{p.profile}</p>
               <p className="mt-1 text-xs text-[#8A8494]">Find them: {p.where_to_find}</p>
@@ -79,7 +79,7 @@ export function ReportView({ report }: { report: DiscoverReport }) {
       <Block title="Competitor landscape">
         <p className="mb-2 text-xs italic text-[#92400E]">{c.competitor_landscape?.note}</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-[#121214]">
-          {c.competitor_landscape?.research_targets?.map((t, i) => <li key={i}>{t}</li>)}
+          {c.competitor_landscape?.research_targets?.map((t) => <li key={t}>{t}</li>)}
         </ul>
         {c.competitor_landscape?.compare_on?.length ? (
           <p className="mt-2 text-xs text-[#5C5862]">Compare on: {c.competitor_landscape.compare_on.join(" · ")}</p>
@@ -87,8 +87,8 @@ export function ReportView({ report }: { report: DiscoverReport }) {
       </Block>
       <Block title="Potential business models">
         <ul className="flex flex-col gap-1.5 text-sm">
-          {c.business_models?.map((m, i) => (
-            <li key={i}>
+          {c.business_models?.map((m) => (
+            <li key={m.model}>
               <span className="font-medium text-[#121214]">{m.model}</span>
               <span className="text-[#5C5862]"> — {m.consider}</span>
             </li>
@@ -97,13 +97,13 @@ export function ReportView({ report }: { report: DiscoverReport }) {
       </Block>
       <Block title="Risks and limitations">
         <ul className="list-disc space-y-1 pl-5 text-sm text-[#121214]">
-          {c.risks_and_limitations?.map((r, i) => <li key={i}>{r}</li>)}
+          {c.risks_and_limitations?.map((r) => <li key={r}>{r}</li>)}
         </ul>
       </Block>
       {c.open_questions?.length ? (
         <Block title="Open research questions">
           <ul className="list-disc space-y-1 pl-5 text-sm text-[#121214]">
-            {c.open_questions.map((q, i) => <li key={i}>{q}</li>)}
+            {c.open_questions.map((q) => <li key={q}>{q}</li>)}
           </ul>
         </Block>
       ) : null}

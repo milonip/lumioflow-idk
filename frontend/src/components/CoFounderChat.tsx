@@ -9,7 +9,7 @@ import type { AiStatus, ChatMessage, ChatResult } from "@/types";
 import Lumio from "@/components/Lumio";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 export const PROMPT_STARTERS = [
   "What should I focus on this week?",
@@ -21,6 +21,7 @@ export const PROMPT_STARTERS = [
 /** Minimal, safe markdown-ish rendering: paragraphs, bullets, bold, italics, rules. */
 function renderText(text: string) {
   const blocks = text.split(/\n{2,}/);
+  // Parsed text is static per message, so position-derived keys are stable here.
   return blocks.map((block, i) => {
     const lines = block.split("\n");
     if (block.trim() === "---") return <hr key={i} className="my-2 border-current opacity-15" />;
@@ -28,7 +29,7 @@ function renderText(text: string) {
       return (
         <ul key={i} className="my-1 list-disc space-y-1 pl-5">
           {lines.map((l, j) => (
-            <li key={j}>{inline(l.replace(/^\s*[-*•]\s+/, ""))}</li>
+            <li key={`${i}-${j}-${l.length}`}>{inline(l.replace(/^\s*[-*•]\s+/, ""))}</li>
           ))}
         </ul>
       );
@@ -118,9 +119,10 @@ export default function CoFounderChat({
 
   const messages = conversationId ? messagesQuery.data ?? [] : [];
 
+  const messageCount = messages.length;
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length, pending]);
+  }, [messageCount, pending]);
 
   const submit = (text: string) => {
     const message = text.trim();
@@ -143,7 +145,7 @@ export default function CoFounderChat({
           <p className="truncate text-xs text-[#A8A4B2]">
             {aiStatus?.mode === "connected"
               ? `Lumio · ${aiStatus.models.chat ?? "connected model"} · reads your Business Brain`
-              : "Lumio · demo mode (template replies) · reads your Business Brain"}
+              : aiStatus?.mode === "demo" ? "Lumio · development demo provider (template replies)" : "AI not connected — messages can't be answered yet"}
           </p>
         </div>
       </div>

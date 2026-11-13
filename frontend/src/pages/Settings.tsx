@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 export default function Settings() {
   const { me, activeProject, aiStatus, projects, selectProject } = useDash();
@@ -26,7 +26,7 @@ export default function Settings() {
 
   useEffect(() => {
     if (activeProject) setProj({ name: activeProject.name, description: activeProject.description, stage: activeProject.stage });
-  }, [activeProject?.id, activeProject?.updated_at]);
+  }, [activeProject]);
 
   const saveProfile = useMutation({
     mutationFn: () => apiPatch<User>("/auth/profile", { name: name.trim() }),
@@ -158,9 +158,9 @@ export default function Settings() {
         ) : null}
 
         <SectionCard title="AI provider" testId="settings-ai" action={aiStatus ? <AiModeBadge mode={aiStatus.mode} /> : null}>
-          {aiStatus?.mode === "connected" ? (
+          {aiStatus?.mode === "connected" || aiStatus?.mode === "configured_unverified" || aiStatus?.mode === "error" ? (
             <dl className="grid grid-cols-[8rem_1fr] gap-y-1.5 text-sm">
-              <dt className="text-[#8A8494]">Endpoint</dt><dd className="truncate font-mono text-xs">{aiStatus.base_url}</dd>
+              <dt className="text-[#8A8494]">Status</dt><dd className="text-xs">{aiStatus.mode === "connected" ? "Verified by a live inference test" : aiStatus.setup_instructions}</dd>
               <dt className="text-[#8A8494]">Chat model</dt><dd className="font-mono text-xs">{aiStatus.models.chat}</dd>
               <dt className="text-[#8A8494]">Analysis model</dt><dd className="font-mono text-xs">{aiStatus.models.analysis}</dd>
               <dt className="text-[#8A8494]">Embeddings</dt><dd className="font-mono text-xs">{aiStatus.models.embeddings ?? "not configured (keyword retrieval)"}</dd>
@@ -168,7 +168,7 @@ export default function Settings() {
           ) : (
             <div className="flex flex-col gap-3 text-sm" data-testid="settings-ai-setup">
               <p className="leading-relaxed text-[#5C5862]">
-                No AI provider is configured — LumioFlow is in <strong>demo mode</strong>. Documents and chat replies are assembled from templates and your inputs; nothing is presented as model output.
+                AI is <strong>not connected</strong>. AI actions show a clear message instead of answers — nothing is simulated. Everything else (projects, tasks, financials, Business Brain) works normally.
               </p>
               <p className="text-xs text-[#5C5862]">To connect your own hosted models (any OpenAI-compatible endpoint, e.g. vLLM serving Qwen and DeepSeek), set these backend environment variables and restart the backend — no code changes needed:</p>
               <pre className="overflow-x-auto rounded-lg bg-[#121214] p-3 font-mono text-[11px] leading-relaxed text-[#E5FF00]">

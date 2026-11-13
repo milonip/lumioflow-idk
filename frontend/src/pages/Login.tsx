@@ -10,6 +10,7 @@ import { useMe } from "@/lib/auth";
 import { beginSession } from "@/lib/session";
 import type { AuthOut } from "@/types";
 import Lumio from "@/components/Lumio";
+import { errorFrom } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,13 +46,6 @@ export function AuthError({ message }: { message: string | null }) {
   );
 }
 
-export function errorFrom(e: unknown): string {
-  const apiError = e as { status?: number; body?: { detail?: string | { msg?: string }[] }; message?: string };
-  const detail = apiError?.body?.detail;
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail) && detail[0]?.msg) return detail[0].msg.replace("Value error, ", "");
-  return apiError?.message ?? "Something went wrong. Try again.";
-}
 
 export default function Login() {
   const navigate = useNavigate();
@@ -60,10 +54,6 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-
-  if (me) {
-    return <Navigate to={me.onboarding_completed ? "/dashboard" : "/onboarding"} replace />;
-  }
 
   const login = useMutation({
     mutationFn: () => apiPost<AuthOut>("/auth/login", { email, password }),
@@ -74,6 +64,8 @@ export default function Login() {
     },
     onError: (e) => setError(errorFrom(e)),
   });
+
+  if (me) return <Navigate to={me.onboarding_completed ? "/dashboard" : "/onboarding"} replace />;
 
   return (
     <AuthShell mood="waving" quote="“Welcome back, founder. Ready to build today?”">

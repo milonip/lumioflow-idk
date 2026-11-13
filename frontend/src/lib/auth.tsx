@@ -4,8 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { apiGet } from "@/lib/api";
-import { beginSession } from "@/lib/session";
-import type { User } from "@/types";
+import type { BillingStatus, User } from "@/types";
 
 export function useMe() {
   return useQuery({
@@ -29,11 +28,28 @@ export function Splash({ label = "Loading…" }: { label?: string }) {
 }
 
 /** Blocks a subtree until auth is known; optional onboarding gate. */
-export function RequireAuth({ children, requireOnboarding = true }: { children: ReactNode; requireOnboarding?: boolean }) {
+export function RequireAuth({
+  children,
+  requireOnboarding = true,
+  requireAccess = true,
+}: {
+  children: ReactNode;
+  requireOnboarding?: boolean;
+  requireAccess?: boolean;
+}) {
   const { data: me, isLoading } = useMe();
   const location = useLocation();
-  if (isLoading) return <Splash label="Checking your session…" />;
+  // Access is decided by the backend (GET /billing/status); every paid API enforces it again with 402.
+  const billing = useQuery({
+    queryKey: ["billing"],
+    queryFn: () => apiGet<BillingStatus>("/billing/status"),
+    enabled: !!me,
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  if (isLoading || (me && billing.isLoading)) return <Splash label="Checking your session…" />;
   if (!me) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (requireAccess && billing.data && !billing.data.has_access) return <Navigate to="/billing" replace />;
   if (requireOnboarding && !me.onboarding_completed && location.pathname !== "/onboarding") {
     return <Navigate to="/onboarding" replace />;
   }

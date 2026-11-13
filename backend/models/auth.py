@@ -15,6 +15,8 @@ class UserOut(BaseModel):
     name: str
     onboarding_completed: bool = False
     created_at: datetime
+    is_admin: bool = False
+    active_project_id: str | None = None
 
 
 class RegisterIn(BaseModel):
@@ -64,3 +66,7 @@ def new_user_doc(email: str, name: str, password_hash: str) -> dict:
         "onboarding_completed": False,
         "created_at": utcnow(),
     }
+
+
+class ActiveProjectIn(BaseModel):
+    project_id: str = Field(min_length=1, max_length=64)

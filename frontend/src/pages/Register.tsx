@@ -11,7 +11,8 @@ import Lumio from "@/components/Lumio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthShell, AuthError, errorFrom } from "@/pages/Login";
+import { AuthShell, AuthError } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -21,19 +22,17 @@ export default function Register() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  if (me) {
-    return <Navigate to={me.onboarding_completed ? "/dashboard" : "/onboarding"} replace />;
-  }
-
   const register = useMutation({
     mutationFn: () => apiPost<AuthOut>("/auth/register", { name: name.trim(), email: email.trim(), password }),
     onSuccess: (data) => {
       beginSession();
-      toast.success(`Welcome aboard, ${data.user.name.split(" ")[0]}! Let's shape your idea.`);
+      toast.success(`Welcome aboard, ${data.user.name.split(" ")[0]}! Your 30-day free trial has started.`);
       navigate("/onboarding", { replace: true });
     },
     onError: (e) => setError(errorFrom(e)),
   });
+
+  if (me) return <Navigate to={me.onboarding_completed ? "/dashboard" : "/onboarding"} replace />;
 
   return (
     <AuthShell mood="excited" quote="“Every big company started as an idea someone took seriously.”">

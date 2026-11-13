@@ -54,13 +54,13 @@ async def delete_session(token: str) -> None:
     await db.sessions.delete_one({"id": token})
 
 
-def set_session_cookie(response: Response, token: str) -> None:
+def set_session_cookie(response: Response, token: str, secure: bool = True) -> None:
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
         httponly=True,
         samesite="lax",
-        secure=False,  # the preview terminates TLS at the edge; localhost testing is plain http
+        secure=secure,  # True whenever the client connection is https (preview + production)
         max_age=int(SESSION_TTL.total_seconds()),
         path="/",
     )
@@ -84,6 +84,22 @@ async def require_user(request: Request) -> dict:
     user = await get_current_user(request)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
+    from ai.service import current_user_id  # local import avoids a cycle
+    current_user_id.set(user["id"])
+    user["is_admin"] = is_admin_email(user["email"])
+    return user
+
+
+def is_admin_email(email: str) -> bool:
+    import os
+    admins = {e.strip().lower() for e in (os.environ.get("ADMIN_EMAILS") or "").split(",") if e.strip()}
+    return email.lower() in admins
+
+
+async def require_admin(request: Request) -> dict:
+    user = await require_user(request)
+    if not user["is_admin"]:
+        raise HTTPException(status_code=403, detail="Admin access required")
     return user
 
 

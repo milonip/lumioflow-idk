@@ -33,13 +33,38 @@ users, sessions, password_resets, projects, onboarding_responses, tasks, goals, 
 validation_reports, validation_experiments, strategy_docs, financial_assumptions (1/project), brand_profiles (1/project),
 product_docs, launch_plans (1/project), conversations, messages. Deleting a project cascades.
 
+## SaaS layer (added in phase 2)
+- Public routes: `/`, `/features`, `/how-it-works`, `/pricing` (pages/Public.tsx). "Try Now" → /register.
+- Trial: `subscriptions` doc created at registration (trial_start = account created_at, trial_end = +30d, UTC).
+  Pre-existing accounts are backfilled lazily on first check with the same rule. Status computed server-side by
+  `lib/subscription.compute_status` (trialing/active/expired/payment_pending/cancelled/suspended).
+- Enforcement: every paid router is included in server.py with `Depends(require_subscription)` → HTTP 402
+  `{code:"subscription_required"}`. Open without subscription: /auth, /billing, /admin (admin-only), /cron, /ai/status.
+  Frontend RequireAuth redirects to /billing when `has_access` is false (UI convenience only).
+- Plans: Mongo `plans` (seeded once from lib/plans.py, editable via PATCH /api/admin/plans/{id}). Starter ₹1,999/mo,
+  Pro ₹3,999/mo, Founder+ ₹29,999/mo (Razorpay Subscriptions, plan ids from env RAZORPAY_PLAN_STARTER/PRO/FOUNDER_PLUS),
+  Startup Foundation ₹19,999 one-time (Razorpay Order; grants `access_days`, default 365 — ASSUMPTION, admin-editable).
+- Payments (routers/billing.py, lib/payments.py): checkout → our `payments` record → Razorpay; /billing/verify checks
+  HMAC + our record + fetches payment from Razorpay; /billing/webhook HMAC-verified, deduped by X-Razorpay-Event-Id;
+  activation idempotent via unique `processed_payments.razorpay_payment_id`. Without RAZORPAY_KEY_ID/SECRET checkout
+  returns 503 and the UI shows "Payments coming soon".
+- Email (lib/email.py): SMTP_HOST/PORT/USERNAME/PASSWORD + EMAIL_FROM. Unique `email_log.dedupe_key`; status
+  sent|not_configured|failed. Trial reminders: `.emergent/crons.yml` → POST /api/cron/trial-reminders (Bearer WEBHOOK_CRON_SECRET).
+- Admin: ADMIN_EMAILS env (notifications@lumioflow.io); /admin page + /api/admin/* (overview, users, payments, plans, ai/test, brain/reindex).
+- Security: cookie Secure on https, SameSite=Lax, Origin check on state-changing cookie requests, login throttle
+  (10 failures/15 min), password change revokes other sessions, active project stored on user (no localStorage).
+
 ## AI architecture (backend/ai/)
 - `config.py`: env-driven. `AI_PROVIDER=openai_compatible`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL_CHAT` (e.g. Qwen),
   `AI_MODEL_ANALYSIS` (e.g. DeepSeek), `AI_MODEL_EMBEDDINGS` (e.g. bge-m3, optional), `AI_TIMEOUT`, `AI_TEMPERATURE`.
 - `providers.py`: OpenAI-compatible `/chat/completions` + `/embeddings` transport. Task → model routing.
 - `service.py`: facade; structured docs (discover/validate/strategy/brand/launch) + chat with Business Brain context.
-- **Currently DEMO MODE** (no provider configured): `demo_generators.py` builds template outputs from user inputs only,
-  never invents statistics; every output is tagged `provider="demo"` and the UI shows "Demo mode" badges/notes.
+- **Currently NOT CONNECTED**: no silent fallback — AI endpoints return 503 `{code:"ai_not_connected"}` naming the
+  missing env vars. Template output only with explicit AI_PROVIDER=demo (dev). Retries (AI_MAX_RETRIES), per-user rate
+  limit (AI_RATE_LIMIT_PER_MIN), `ai_usage` logging with tokens/latency. Status shows "connected" only after
+  POST /api/admin/ai/test succeeds against the current models (`ai_health`).
+- Business Brain: embeddings stored per record when AI_MODEL_EMBEDDINGS is set; `lib/retrieval.retrieve` uses cosine
+  similarity (semantic) else keyword overlap and reports which was used. Upload PDF/DOCX/TXT via POST /api/brain/upload.
 - Chat context = project name/stage/description + top-6 Business Brain records by keyword overlap + recent messages.
 
 ## Modules
@@ -50,5 +75,5 @@ product_docs, launch_plans (1/project), conversations, messages. Deleting a proj
   (`backend/lib/finance.py`), scenarios ±30%, INR default, charts, P&L table, unit economics.
 - Brand & Product: editable brand kit; product docs from templates (MVP/PRD/roadmap/features/user stories).
 - Launch: plan + checklist (persisted toggles) + push unchecked items to tasks.
-- Business Brain: search, categories, recent, create/edit/delete, text-file upload (PDF/DOCX = coming soon).
+- Business Brain: search, categories, recent, create/edit/delete, file upload (TXT/MD/PDF/DOCX text extraction).
 - Settings: profile, password, project edit/delete, edit onboarding, AI provider status + setup instructions.

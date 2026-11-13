@@ -18,6 +18,9 @@ import Brand from "@/pages/Brand";
 import Launch from "@/pages/Launch";
 import BusinessBrain from "@/pages/BusinessBrain";
 import Settings from "@/pages/Settings";
+import Billing from "@/pages/Billing";
+import Admin from "@/pages/Admin";
+import { FeaturesPage, HowItWorksPage, PricingPage } from "@/pages/Public";
 
 // One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
 export default function App() {
@@ -25,6 +28,10 @@ export default function App() {
     <>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/features" element={<FeaturesPage />} />
+        <Route path="/how-it-works" element={<HowItWorksPage />} />
+        <Route path="/pricing" element={<PricingPage />} />
+        <Route path="/billing" element={<RequireAuth requireOnboarding={false} requireAccess={false}><Billing /></RequireAuth>} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -55,6 +62,9 @@ export default function App() {
           <Route path="launch" element={<Launch />} />
           <Route path="business-brain" element={<BusinessBrain />} />
           <Route path="settings" element={<Settings />} />
+        </Route>
+        <Route path="/admin" element={<RequireAuth requireOnboarding={false}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<Admin />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>
         <Route path="*" element={<NotFound />} />

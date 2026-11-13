@@ -42,6 +42,11 @@ class BrainDocOut(BaseModel):
     updated_at: datetime
 
 
+class BrainSearchOut(BaseModel):
+    method: Literal["semantic", "keyword"]
+    results: list[BrainDocOut]
+
+
 class BrainSummaryOut(BaseModel):
     total: int
     by_category: dict[str, int]

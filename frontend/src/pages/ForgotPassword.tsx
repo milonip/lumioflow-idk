@@ -6,11 +6,11 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import type { MessageOut } from "@/types";
-import Lumio from "@/components/Lumio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthError, AuthShell, errorFrom } from "@/pages/Login";
+import { AuthError, AuthShell } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 export default function ForgotPassword() {
   const navigate = useNavigate();

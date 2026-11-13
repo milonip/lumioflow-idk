@@ -327,6 +327,7 @@ def chat_reply(project_name: str, stage: str, context_notes: list[str], message:
         bullets = "\n".join(f"- {t}" for t in context_notes[:3])
         context_line = f"\n\nFrom your Business Brain I'm weighing:\n{bullets}"
     lowered = msg.lower()
+    core = ""  # always initialised; every branch below assigns it
 
     def _pick(*options: str) -> str:
         return options[len(msg) % len(options)]
@@ -376,7 +377,7 @@ def chat_reply(project_name: str, stage: str, context_notes: list[str], message:
         "What's the single number that would tell you this is working?",
         "Which part of this are you least sure about?",
     )
-    demo_note = "\n\n---\n\n*Demo mode — template-based reply, not model-generated. Connect your own AI provider in Settings → AI provider.*"
+    demo_note = "\n\n---\n\n*Demo mode — template-based reply, not model-generated. Development demo provider (AI_PROVIDER=demo).*"
     return f"{core}{context_line}\n\n{challenge}\n\n{followup}{demo_note}"
 
 

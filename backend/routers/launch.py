@@ -35,8 +35,8 @@ async def generate_plan(input: LaunchGenerateIn, user: dict = Depends(require_us
                 "window_weeks": input.window_weeks,
             },
         )
-    except AIError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    except AIError:
+        raise
 
     now = utcnow()
     existing = await db.launch_plans.find_one({"project_id": input.project_id})

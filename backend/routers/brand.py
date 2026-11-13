@@ -56,8 +56,8 @@ async def generate(input: BrandGenerateIn, user: dict = Depends(require_user)):
         data, provider = await ai_service.generate_structured(
             "brand", {"project_name": project["name"], "notes": input.notes}
         )
-    except AIError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    except AIError:
+        raise
 
     now = utcnow()
     doc = await db.brand_profiles.find_one({"project_id": input.project_id})

@@ -97,6 +97,7 @@ class StrategyDocOut(BaseModel):
 
 # -------------------------------------------------------------- financials --
 class LineItem(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid4()), max_length=64)
     name: str = Field(default="", max_length=120)
     amount: float = Field(default=0, ge=0)
     month: int = Field(default=0, ge=0, le=36)

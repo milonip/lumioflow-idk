@@ -21,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { errorFrom } from "@/pages/Login";
+import { errorFrom } from "@/lib/errors";
 
 const CANVAS: { key: string; label: string; span: string }[] = [
   { key: "key_partners", label: "Key partners", span: "lg:row-span-2" },
@@ -61,7 +61,7 @@ export default function Strategy() {
     } else {
       setDraft(null);
     }
-  }, [selected?.id, selected?.updated_at]);
+  }, [selected]);
 
   const generate = useMutation({
     mutationFn: () => apiPost<StrategyDoc>("/strategy/docs", { project_id: projectId, focus }),

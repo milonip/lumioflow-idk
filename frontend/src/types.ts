@@ -13,6 +13,8 @@ export interface User {
   name: string;
   onboarding_completed: boolean;
   created_at: string;
+  is_admin: boolean;
+  active_project_id: string | null;
 }
 
 export interface AuthOut {
@@ -107,10 +109,12 @@ export interface BrainSummary {
 // ------------------------------------------------------------------- ai --
 export interface AiStatus {
   provider: string;
-  mode: "connected" | "demo";
+  mode: "connected" | "configured_unverified" | "not_configured" | "error" | "demo";
   base_url: string | null;
   models: { chat: string | null; analysis: string | null; embeddings: string | null };
   setup_instructions: string;
+  last_test_at: string | null;
+  last_test_results: Record<string, { ok: boolean; model?: string | null; error?: string; latency_ms?: number }> | null;
 }
 
 export interface Conversation {
@@ -256,6 +260,7 @@ export interface StrategyDoc {
 export type Currency = "INR" | "USD" | "EUR" | "GBP";
 
 export interface LineItem {
+  id: string;
   name: string;
   amount: number;
   month: number;
@@ -389,3 +394,59 @@ export const STAGE_LABELS: Record<Stage, string> = {
   running_business: "Running a business",
   exploring_entrepreneurship: "Exploring entrepreneurship",
 };
+
+// --------------------------------------------------------------- billing --
+export interface Plan {
+  id: string;
+  name: string;
+  price_inr: number;
+  billing: "monthly" | "one_time";
+  kind: "recurring" | "one_time";
+  description: string;
+  access_days: number | null;
+  features: string[];
+  purchasable: boolean;
+}
+
+export interface PaymentRecord {
+  id: string;
+  plan_id: string;
+  amount_inr: number;
+  kind: string;
+  status: string;
+  razorpay_payment_id: string | null;
+  created_at: string;
+}
+
+export type SubscriptionStatus = "trialing" | "active" | "expired" | "payment_pending" | "cancelled" | "suspended";
+
+export interface BillingStatus {
+  plan_id: string;
+  subscription_status: SubscriptionStatus;
+  trial_start_date: string;
+  trial_end_date: string;
+  subscription_start_date: string | null;
+  subscription_end_date: string | null;
+  cancel_at_period_end: boolean;
+  payment_status: string | null;
+  has_access: boolean;
+  days_left: number | null;
+  payments_configured: boolean;
+  razorpay_key_id: string | null;
+  payments: PaymentRecord[];
+}
+
+export interface CheckoutOut {
+  key_id: string;
+  plan_id: string;
+  amount_paise: number;
+  order_id: string | null;
+  subscription_id: string | null;
+  name: string;
+  email: string;
+}
+
+export interface BrainSearchOut {
+  method: "semantic" | "keyword";
+  results: BrainDoc[];
+}

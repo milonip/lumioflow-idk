@@ -34,8 +34,8 @@ async def generate_doc(input: StrategyGenerateIn, user: dict = Depends(require_u
                 "focus": input.focus,
             },
         )
-    except AIError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    except AIError:
+        raise
 
     now = utcnow()
     doc = {

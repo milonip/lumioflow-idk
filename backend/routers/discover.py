@@ -28,8 +28,8 @@ async def generate_report(input: DiscoverRequest, user: dict = Depends(require_u
         content, provider = await ai_service.generate_structured(
             "discover", {"query": input.query, "industry": input.industry}
         )
-    except AIError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    except AIError:
+        raise
 
     now = utcnow()
     doc = {

@@ -40,7 +40,9 @@ class ChatOut(BaseModel):
 
 class AiStatusOut(BaseModel):
     provider: str
-    mode: Literal["connected", "demo"]
+    mode: Literal["connected", "configured_unverified", "not_configured", "error", "demo"]
+    last_test_at: datetime | None = None
+    last_test_results: dict | None = None
     base_url: str | None
     models: dict
     setup_instructions: str

@@ -158,8 +158,8 @@ export default function Dashboard() {
           {s && s.recent_activity.length > 0 ? (
             <SectionCard title="Recent activity" testId="dashboard-activity">
               <ul className="flex flex-col gap-2">
-                {s.recent_activity.map((a, i) => (
-                  <li key={i} className="flex items-baseline justify-between gap-3 text-sm">
+                {s.recent_activity.map((a) => (
+                  <li key={`${a.kind}-${a.at}-${a.title}`} className="flex items-baseline justify-between gap-3 text-sm">
                     <span className="min-w-0 truncate">
                       <span className="text-[#8A8494]">{a.kind} · </span>
                       <span className="text-[#121214]">{a.title}</span>
