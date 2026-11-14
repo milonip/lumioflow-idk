@@ -4,6 +4,7 @@ Retries transient failures (timeouts, 429, 5xx) with backoff; returns usage."""
 import asyncio
 import json
 import logging
+import uuid
 from typing import Any
 
 import httpx
@@ -111,6 +112,75 @@ class OpenAICompatibleProvider:
             raise AIError("Embedding service returned an unexpected response.") from exc
 
 
+class EmergentClaudeProvider:
+    """Claude (Sonnet / Haiku) through the Emergent Universal LLM Key. Server-side only.
+    The system prompt (Lumio persona + founder context) is sent as a cacheable block so repeated
+    calls on the same project can reuse Anthropic's prompt cache where the gateway supports it."""
+
+    name = "emergent"
+    _cache_supported = True
+
+    def _chat(self, model: str, system: str, cache: bool):
+        from emergentintegrations.llm.chat import LlmChat
+        sys_content: Any = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if cache else system
+        return (LlmChat(api_key=config.EMERGENT_KEY, session_id=f"lumio-{uuid.uuid4()}", system_message=system,
+                        initial_messages=[{"role": "system", "content": sys_content}])
+                .with_model("anthropic", model)
+                .with_params(max_tokens=config.MAX_OUTPUT_TOKENS))
+
+    async def _run(self, model: str, system: str, user: str, cache: bool) -> tuple[str, dict]:
+        from emergentintegrations.llm.chat import StreamDone, TextDelta, UserMessage
+        parts: list[str] = []
+        usage: dict = {}
+        async for ev in self._chat(model, system, cache).stream_message(UserMessage(text=user)):
+            if isinstance(ev, TextDelta):
+                parts.append(ev.content)
+            elif isinstance(ev, StreamDone):
+                u = ev.usage
+                usage = {"prompt_tokens": u.input_tokens, "completion_tokens": u.output_tokens, "total_tokens": u.total_tokens}
+                if not parts and ev.content:
+                    parts.append(ev.content)
+                break
+        return "".join(parts), usage
+
+    async def complete(self, task: str, system: str, user: str, json_mode: bool = False) -> tuple[str, dict, str]:
+        model = config.resolved_route(task)
+        if not model or not config.EMERGENT_KEY:
+            raise AINotConfigured(config.not_connected_message())
+        if json_mode:
+            user += "\n\nReturn ONLY the JSON object — no prose, no code fences."
+        last_error = "unknown error"
+        for attempt in range(config.MAX_RETRIES + 1):
+            cache = EmergentClaudeProvider._cache_supported
+            try:
+                text, usage = await asyncio.wait_for(self._run(model, system, user, cache), timeout=config.TIMEOUT)
+                if not text.strip():
+                    raise AIError("The AI model returned an empty response.")
+                usage["prompt_cache"] = cache
+                return text, usage, model
+            except asyncio.TimeoutError:
+                last_error = "timeout"
+            except AIError:
+                raise
+            except Exception as exc:  # gateway / provider error — never leak details or keys
+                msg = str(exc).lower()
+                if cache and ("cache_control" in msg or "400" in msg):
+                    EmergentClaudeProvider._cache_supported = False  # gateway rejected cache blocks: plain prompts
+                    continue
+                if "budget" in msg or "insufficient" in msg or "credit" in msg or "402" in msg:
+                    logger.error("Emergent LLM key balance problem: %s", type(exc).__name__)
+                    raise AIError("The AI service is unavailable: the workspace's AI credit balance is exhausted. "
+                                  "An administrator needs to top up the Universal Key balance.")
+                last_error = type(exc).__name__
+                logger.warning("Claude call failed (%s), attempt %s", last_error, attempt + 1)
+            if attempt < config.MAX_RETRIES:
+                await asyncio.sleep(1.0 * (2 ** attempt))
+        raise AIError(f"The AI service is temporarily unavailable ({last_error}). Please try again.")
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        raise AINotConfigured("Embeddings (BGE-M3) are not deployed yet — Business Brain uses keyword search.")
+
+
 _transport_override: httpx.AsyncBaseTransport | None = None
 
 
@@ -119,7 +189,9 @@ def set_test_transport(transport: httpx.AsyncBaseTransport | None) -> None:
     _transport_override = transport
 
 
-def get_provider() -> OpenAICompatibleProvider:
+def get_provider() -> "OpenAICompatibleProvider | EmergentClaudeProvider":
     if not config.is_configured():
         raise AINotConfigured(config.not_connected_message())
+    if config.PROVIDER == "emergent":
+        return EmergentClaudeProvider()
     return OpenAICompatibleProvider(_transport_override)

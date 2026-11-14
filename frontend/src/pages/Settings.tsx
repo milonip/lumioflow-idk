@@ -16,6 +16,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorFrom } from "@/lib/errors";
 import { NotificationSettings } from "@/components/NotificationSettings";
+import { AiUsageCard, LoginActivity } from "@/components/AccountActivity";
+import { SettingsBillingCard } from "@/components/BillingPanels";
 
 export default function Settings() {
   const { me, activeProject, aiStatus, projects, selectProject } = useDash();
@@ -68,7 +70,7 @@ export default function Settings() {
 
   return (
     <div className="flex flex-col gap-6" data-testid="settings-page">
-      <PageHeader title="Settings" description="Your account, your project, email notifications and how LumioFlow's AI is connected." />
+      <PageHeader title="Settings" description="Your account, project, billing, email notifications and login activity." />
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard title="Profile" testId="settings-profile">
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); saveProfile.mutate(); }}>
@@ -158,27 +160,14 @@ export default function Settings() {
           </SectionCard>
         ) : null}
 
+        <SettingsBillingCard />
+
         <NotificationSettings />
 
-        <SectionCard title="AI provider" testId="settings-ai" action={aiStatus ? <AiModeBadge mode={aiStatus.mode} /> : null}>
-          {aiStatus?.mode === "connected" || aiStatus?.mode === "configured_unverified" || aiStatus?.mode === "error" ? (
-            <dl className="grid grid-cols-[8rem_1fr] gap-y-1.5 text-sm">
-              <dt className="text-[#8A8494]">Status</dt><dd className="text-xs">{aiStatus.mode === "connected" ? "Verified by a live inference test" : aiStatus.setup_instructions}</dd>
-              <dt className="text-[#8A8494]">Chat model</dt><dd className="font-mono text-xs">{aiStatus.models.chat}</dd>
-              <dt className="text-[#8A8494]">Analysis model</dt><dd className="font-mono text-xs">{aiStatus.models.analysis}</dd>
-              <dt className="text-[#8A8494]">Embeddings</dt><dd className="font-mono text-xs">{aiStatus.models.embeddings ?? "not configured (keyword retrieval)"}</dd>
-            </dl>
-          ) : (
-            <div className="flex flex-col gap-3 text-sm" data-testid="settings-ai-setup">
-              <p className="leading-relaxed text-[#5C5862]">
-                AI is <strong>not connected</strong>. AI actions show a clear message instead of answers — nothing is simulated. Everything else (projects, tasks, financials, Business Brain) works normally.
-              </p>
-              <p className="text-xs text-[#5C5862]">
-                LumioFlow routes everyday conversation and writing to <strong>Qwen</strong>, strategic and financial reasoning to <strong>DeepSeek</strong>, and Business Brain search to <strong>BGE-M3</strong> on your own LumioFlow AI API. An administrator connects these endpoints securely; credentials never reach the browser.
-              </p>
-            </div>
-          )}
-        </SectionCard>
+        <LoginActivity />
+
+        <AiUsageCard />
+
       </div>
 
       <ConfirmDialog

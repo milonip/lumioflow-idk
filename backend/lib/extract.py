@@ -29,9 +29,11 @@ _slots = asyncio.Semaphore(2)  # at most two parses at once per API worker
 
 
 class ExtractionError(Exception):
-    def __init__(self, status: int, detail: str):
-        super().__init__(detail)
-        self.status, self.detail = status, detail
+    """detail = {reason, message, fix} — shown verbatim to the founder."""
+
+    def __init__(self, status: int, reason: str, message: str, fix: str):
+        super().__init__(message)
+        self.status, self.detail = status, {"reason": reason, "message": message, "fix": fix}
 
 
 def _check_docx(data: bytes) -> None:
@@ -71,9 +73,15 @@ def _limit_child() -> None:  # pragma: no cover - runs in the child before exec
 async def extract_text(filename: str, data: bytes) -> str:
     name = (filename or "").lower()
     if not name.endswith(SUPPORTED):
-        raise ExtractionError(415, "Supported files: PDF, DOCX, TXT, MD, CSV, JSON.")
+        ext = name.rsplit(".", 1)[-1].upper() if "." in name else "this"
+        fix = ("Old .doc files: open in Word or Google Docs and save as .docx or PDF." if name.endswith(".doc")
+               else "Save or export it as PDF, Word (.docx), or plain text (.txt, .md, .csv, .json) and upload again.")
+        raise ExtractionError(415, "unsupported_type", f"{ext} files can't be read by the Business Brain.", fix)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise ExtractionError(413, "File too large (max 5 MB).")
+        raise ExtractionError(413, "too_large", f"This file is {len(data) / 1048576:.1f} MB — the limit is 5 MB.",
+                              "Compress the PDF, remove images, or split it into smaller parts and upload each one.")
+    if not data:
+        raise ExtractionError(422, "empty", "This file is empty.", "Check you picked the right file, then upload it again.")
     if name.endswith(TEXT_SUFFIXES):
         return data.decode("utf-8", errors="replace")[:MAX_TEXT_CHARS]
     backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -86,9 +94,12 @@ async def extract_text(filename: str, data: bytes) -> str:
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
-            raise ExtractionError(422, "This document took too long to read. Try a smaller or simpler file.")
+            raise ExtractionError(422, "too_complex", "This document is too complex to read in time.",
+                                  "Re-save it as a simpler PDF (File → Print → Save as PDF) or split it into smaller files.")
     if proc.returncode != 0:
-        raise ExtractionError(422, "Could not read this file. Is it a valid, non-encrypted document?")
+        raise ExtractionError(422, "unreadable", "We couldn't open this file — it may be password-protected, damaged, or not really a "
+                              f"{name.rsplit('.', 1)[-1].upper()} file.",
+                              "Remove any password protection, re-save it from the original app, and upload again.")
     return out.decode("utf-8", errors="replace")
 
 

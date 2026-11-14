@@ -44,15 +44,9 @@ export default function CoFounder() {
       >
         {aiStatus ? <AiModeBadge mode={aiStatus.mode} provider={aiStatus.models.chat ?? undefined} /> : null}
       </PageHeader>
-      {aiStatus && aiStatus.mode !== "connected" && aiStatus.mode !== "demo" ? (
+      {aiStatus && aiStatus.mode !== "connected" ? (
         <p className="rounded-lg border border-[#E8E4DD] bg-white px-4 py-3 text-xs leading-relaxed text-[#5C5862]" data-testid="cofounder-not-connected-banner">
           <strong>AI not connected.</strong> {aiStatus.setup_instructions} Your conversations, Business Brain and every other module still work.
-        </p>
-      ) : null}
-      {aiStatus?.mode === "demo" ? (
-        <p className="rounded-lg border border-[#F59E0B]/40 bg-[#FEF3C7] px-4 py-3 text-xs leading-relaxed text-[#92400E]" data-testid="cofounder-demo-banner">
-          <strong>Demo mode:</strong> no AI provider is configured, so replies are template-based (they still use your project name and Business Brain titles). Connect your own OpenAI-compatible endpoint — e.g. Qwen / DeepSeek on your servers — from{" "}
-          <a href="/dashboard/settings" className="font-semibold underline">Settings → AI provider</a>.
         </p>
       ) : null}
       <div className="grid gap-6 lg:grid-cols-12">

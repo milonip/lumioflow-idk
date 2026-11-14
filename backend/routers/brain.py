@@ -84,14 +84,14 @@ async def upload_doc(
 ):
     await owned_project(user["id"], project_id)
     data = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="File too large (max 5 MB).")
     try:
         text = (await extract_text(file.filename or "", data)).strip()  # sandboxed child process
     except ExtractionError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail)
     if not text:
-        raise HTTPException(status_code=422, detail="No readable text found (scanned PDFs need OCR, which isn't supported yet).")
+        raise HTTPException(status_code=422, detail={
+            "reason": "no_text", "message": "We couldn't find any text in this file — it looks like a scanned or image-only document.",
+            "fix": "Use a PDF with selectable text (export it from Word/Docs), or copy the text into a new Business Brain note."})
     doc = new_brain_doc(user["id"], {
         "project_id": project_id, "title": (file.filename or "Uploaded document")[:160], "category": "document",
         "content": text[:20000], "tags": ["upload"], "source": "upload",

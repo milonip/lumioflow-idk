@@ -48,6 +48,25 @@ class AiStatusOut(BaseModel):
     setup_instructions: str
 
 
+class AiUsageRow(BaseModel):
+    key: str
+    calls: int
+    tokens: int
+    est_cost_usd: float
+    errors: int
+
+
+class AiUsageOut(BaseModel):
+    days: int
+    by_feature: list[AiUsageRow]
+    by_model: list[AiUsageRow]
+    by_user: list[AiUsageRow] = []
+    month_tokens: int
+    user_monthly_token_limit: int
+    daily_budget_usd: float
+    today_cost_usd: float
+
+
 def new_conversation(user_id: str, project_id: str, title: str) -> dict:
     now = utcnow()
     return {"id": str(uuid4()), "user_id": user_id, "project_id": project_id, "title": title, "created_at": now, "updated_at": now}

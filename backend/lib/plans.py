@@ -54,9 +54,10 @@ async def list_plans() -> list[dict]:
     return await db.plans.find({"active": True}, {"_id": 0}).sort("sort", 1).to_list(20)
 
 
-def razorpay_plan_id(plan: dict) -> str | None:
-    """Env override (RAZORPAY_PLAN_*) first, else the id stored by the admin "Create Razorpay plans" action."""
+def razorpay_plan_id(plan: dict, total_paise: int | None = None) -> str | None:
+    """Razorpay plan linked for this exact charge amount (Razorpay plan amounts are immutable, and the
+    amount includes GST when GST applies). Stored in plans.razorpay_plans {"<paise>": "plan_..."}."""
     if plan.get("kind") != "recurring":
         return None
-    env = plan.get("razorpay_plan_env")
-    return ((os.environ.get(env) or "").strip() if env else "") or plan.get("razorpay_plan_id") or None
+    amount = str(total_paise if total_paise is not None else plan["price_inr"] * 100)
+    return (plan.get("razorpay_plans") or {}).get(amount)

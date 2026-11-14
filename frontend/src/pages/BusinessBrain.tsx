@@ -94,6 +94,7 @@ export default function BusinessBrain() {
     },
   });
 
+  const [uploadError, setUploadError] = useState<{ file: string; message: string; fix: string } | null>(null);
   const upload = useMutation({
     mutationFn: (file: File) => {
       const form = new FormData();
@@ -103,21 +104,41 @@ export default function BusinessBrain() {
     },
     onSuccess: (d) => {
       invalidate();
+      setUploadError(null);
       toast.success(`"${d.title}" added to your Business Brain`);
     },
-    onError: (e) => toast.error(errorFrom(e)),
+    onError: (e, file) => {
+      const detail = (e as { body?: { detail?: unknown } }).body?.detail;
+      const d = detail && typeof detail === "object" ? (detail as { message?: string; fix?: string }) : null;
+      setUploadError({ file: file.name, message: d?.message ?? errorFrom(e), fix: d?.fix ?? "Check the file and try again. If it keeps failing, email support@lumioflow.io." });
+    },
   });
   const onFile = (file: File) => {
-    if (file.size > 5 * 1024 * 1024) return toast.error("File too large (max 5 MB).");
+    if (file.size > 5 * 1024 * 1024) {
+      return setUploadError({ file: file.name, message: `This file is ${(file.size / 1048576).toFixed(1)} MB — the limit is 5 MB.`, fix: "Compress the PDF, remove images, or split it into smaller parts and upload each one." });
+    }
+    setUploadError(null);
     upload.mutate(file);
   };
 
   if (!projectId) return <NoProject />;
   const list = docs.data ?? [];
+  const uploadErrorBox = uploadError ? (
+    <div role="alert" className="flex items-start justify-between gap-4 rounded-lg border border-[#B42318]/30 bg-[#FEF3F2] px-4 py-3 text-sm" data-testid="brain-upload-error">
+      <div>
+        <p className="font-semibold text-[#B42318]">Couldn't add “{uploadError.file}”</p>
+        <p className="mt-0.5 text-[#7A271A]" data-testid="brain-upload-error-message">{uploadError.message}</p>
+        <p className="mt-1 text-xs text-[#5C5862]" data-testid="brain-upload-error-fix"><strong>How to fix:</strong> {uploadError.fix}</p>
+        <p className="mt-1 text-[11px] text-[#8A8494]">Supported: PDF with selectable text, Word (.docx), .txt, .md, .csv, .json — up to 5 MB.</p>
+      </div>
+      <button type="button" className="text-xs font-semibold text-[#5C5862] hover:text-[#121214]" onClick={() => setUploadError(null)} data-testid="brain-upload-error-dismiss">Dismiss</button>
+    </div>
+  ) : null;
   const s = summary.data;
 
   return (
     <div className="flex flex-col gap-6" data-testid="brain-page">
+      {uploadErrorBox}
       <PageHeader
         title="Business Brain"
         description="Everything LumioFlow knows about this business. Your AI Co-Founder reads these records when it answers — keep them accurate and you'll never repeat yourself."

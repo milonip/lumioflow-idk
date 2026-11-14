@@ -1,9 +1,10 @@
 """AI service facade used by routers.
 
-- No silent fallback: when the provider isn't configured, calls raise
-  AINotConfigured (→ HTTP 503 with the missing settings). Template output is
-  only produced when AI_PROVIDER=demo is set explicitly, and is tagged "demo".
-- Every inference is rate-limited per user and logged to `ai_usage`.
+- No silent fallback and no demo/template answers: when the provider isn't configured,
+  calls raise AINotConfigured (→ HTTP 503 with the missing settings).
+- Every inference goes through the central router (config.task_for(feature)), is
+  rate-limited, checked against the per-user monthly token cap and the global daily
+  budget, and logged to `ai_usage` with tokens + estimated cost per user/feature/model.
 - "connected" is reported only after a successful real inference test
   (stored in `ai_health` by POST /api/admin/ai/test).
 """
@@ -13,7 +14,7 @@ import logging
 import time
 from datetime import timedelta
 
-from ai import config, demo_generators, prompts
+from ai import config, prompts
 from ai.providers import AIError, AINotConfigured, AIRateLimited, extract_json, get_provider
 from lib.auth import utcnow
 from lib.db import db
@@ -29,19 +30,8 @@ SCHEMA_HINTS: dict[str, str] = {
     "launch": "keys: strategy, phases [{phase, window, items[]}], checklist [{id, label, group}], marketing_channels [{channel, tactic}], social_content_ideas [string], email_campaigns [{campaign, angle}], landing_copy {headline, subhead, cta, sections[]}, acquisition_plan [{step, detail}].",
 }
 
-DEMO_BUILDERS = {
-    "discover": lambda i: demo_generators.discover_report(i.get("query", ""), i.get("industry", "")),
-    "validate": lambda i: demo_generators.validate_report(i.get("idea", ""), i.get("customer", ""), i.get("solution", "")),
-    "strategy": lambda i: demo_generators.strategy_doc(i.get("project_name", ""), i.get("idea", ""), i.get("stage", ""), i.get("focus", "")),
-    "brand": lambda i: demo_generators.brand_kit(i.get("project_name", ""), i.get("notes", "")),
-    "launch": lambda i: demo_generators.launch_plan(i.get("project_name", ""), i.get("stage", ""), i.get("goal", ""), i.get("window_weeks", 6)),
-}
-
-
 async def status() -> dict:
-    if config.is_demo():
-        mode = "demo"
-    elif not config.is_configured():
+    if not config.is_configured():
         mode = "not_configured"
     else:
         health = await db.ai_health.find_one({"id": "latest"}) or {}
@@ -49,74 +39,109 @@ async def status() -> dict:
         mode = "connected" if health.get("ok") and same else ("error" if health and same else "configured_unverified")
     health = await db.ai_health.find_one({"id": "latest"}, {"_id": 0}) or {}
     return {
-        "provider": "demo" if config.is_demo() else ("openai_compatible" if config.is_configured() else "none"),
+        "provider": config.PROVIDER if config.is_configured() else "none",
         "mode": mode,
         "base_url": None,  # never exposed to the browser
-        "models": {k: (config.ROUTES[k] if config.is_configured() else None) for k in ("chat", "analysis", "embeddings")},
-        "setup_instructions": "" if mode in ("connected", "demo") else config.not_connected_message() if not config.is_configured()
+        "models": {k: (config.ROUTES[k] if config.is_configured() else None) for k in ("chat", "analysis", "light", "embeddings")},
+        "setup_instructions": "" if mode == "connected" else config.not_connected_message() if not config.is_configured()
         else "Configured but not yet verified — an administrator must run the connection test.",
         "last_test_at": health.get("tested_at"),
         "last_test_results": health.get("results"),
     }
 
 
-async def _check_rate_limit(user_id: str | None) -> None:
-    if not user_id:
-        return
-    since = utcnow() - timedelta(minutes=1)
-    count = await db.ai_usage.count_documents({"user_id": user_id, "created_at": {"$gte": since}})
-    if count >= config.RATE_LIMIT_PER_MIN:
-        raise AIRateLimited("You're sending AI requests too quickly. Please wait a minute and try again.")
+class AIUsageLimit(AIError):
+    pass
 
 
-async def _log_usage(task: str, model: str, usage: dict, started: float, ok: bool, error: str = "") -> None:
+def _month_start():
+    now = utcnow()
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+async def _sum(match: dict, field: str) -> float:
+    rows = await db.ai_usage.aggregate([{"$match": match}, {"$group": {"_id": None, "v": {"$sum": f"${field}"}}}]).to_list(1)
+    return float(rows[0]["v"]) if rows else 0.0
+
+
+async def _check_limits(user_id: str | None) -> None:
+    if user_id:
+        since = utcnow() - timedelta(minutes=1)
+        if await db.ai_usage.count_documents({"user_id": user_id, "created_at": {"$gte": since}}) >= config.RATE_LIMIT_PER_MIN:
+            raise AIRateLimited("You're sending AI requests too quickly. Please wait a minute and try again.")
+        if await _sum({"user_id": user_id, "created_at": {"$gte": _month_start()}}, "total_tokens") >= config.USER_MONTHLY_TOKEN_LIMIT:
+            raise AIUsageLimit("You've reached this month's AI usage allowance. It resets on the 1st — contact support@lumioflow.io if you need more.")
+    day = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    if await _sum({"created_at": {"$gte": day}}, "est_cost_usd") >= config.DAILY_BUDGET_USD:
+        logger.error("AI daily budget reached (%.2f USD)", config.DAILY_BUDGET_USD)
+        raise AIUsageLimit("LumioFlow's AI is paused for today to protect spending limits. Please try again tomorrow.")
+
+
+async def _log_usage(feature: str, task: str, model: str, usage: dict, started: float, ok: bool, error: str = "") -> None:
+    pin, pout = int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
     await db.ai_usage.insert_one({
-        "user_id": current_user_id.get(), "task": task, "model": model, "ok": ok, "error": error[:200],
-        "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
-        "total_tokens": usage.get("total_tokens"), "latency_ms": int((time.monotonic() - started) * 1000),
-        "created_at": utcnow(),
+        "user_id": current_user_id.get(), "feature": feature, "task": task, "model": model, "provider": config.PROVIDER, "ok": ok,
+        "error": error[:200], "prompt_tokens": pin, "completion_tokens": pout, "total_tokens": int(usage.get("total_tokens") or pin + pout),
+        "est_cost_usd": config.estimate_cost(model, pin, pout), "prompt_cache": bool(usage.get("prompt_cache")),
+        "latency_ms": int((time.monotonic() - started) * 1000), "created_at": utcnow(),
     })
 
 
-async def complete(task: str, system: str, user: str, json_mode: bool = False) -> str:
+async def complete(feature: str, system: str, user: str, json_mode: bool = False) -> str:
+    """Single entry point for every AI call: route by feature → tier → model."""
+    task = config.task_for(feature)
     provider = get_provider()  # raises AINotConfigured
-    await _check_rate_limit(current_user_id.get())
+    await _check_limits(current_user_id.get())
     started = time.monotonic()
     try:
         text, usage, model = await provider.complete(task, system, user, json_mode)
     except AIError as exc:
-        await _log_usage(task, config.resolved_route(task) or "", {}, started, False, str(exc))
+        await _log_usage(feature, task, config.resolved_route(task) or "", {}, started, False, str(exc))
         raise
-    await _log_usage(task, model, usage, started, True)
+    await _log_usage(feature, task, model, usage, started, True)
     return text
 
 
+async def usage_summary(user_id: str | None = None, days: int = 30) -> dict:
+    match: dict = {"created_at": {"$gte": utcnow() - timedelta(days=days)}}
+    if user_id:
+        match["user_id"] = user_id
+
+    async def group(key: str) -> list[dict]:
+        rows = await db.ai_usage.aggregate([{"$match": match}, {"$group": {
+            "_id": f"${key}", "calls": {"$sum": 1}, "tokens": {"$sum": "$total_tokens"}, "cost": {"$sum": "$est_cost_usd"},
+            "errors": {"$sum": {"$cond": ["$ok", 0, 1]}}}}, {"$sort": {"cost": -1}}, {"$limit": 25}]).to_list(25)
+        return [{"key": r["_id"] or "unknown", "calls": r["calls"], "tokens": int(r["tokens"] or 0),
+                 "est_cost_usd": round(r["cost"] or 0, 4), "errors": r["errors"]} for r in rows]
+
+    month_tokens = await _sum({**({"user_id": user_id} if user_id else {}), "created_at": {"$gte": _month_start()}}, "total_tokens")
+    return {"days": days, "by_feature": await group("feature"), "by_model": await group("model"),
+            "by_user": [] if user_id else await group("user_id"), "month_tokens": int(month_tokens),
+            "user_monthly_token_limit": config.USER_MONTHLY_TOKEN_LIMIT, "daily_budget_usd": config.DAILY_BUDGET_USD,
+            "today_cost_usd": round(await _sum({"created_at": {"$gte": utcnow().replace(hour=0, minute=0, second=0, microsecond=0)}}, "est_cost_usd"), 4)}
+
+
 async def generate_structured(task: str, inputs: dict) -> tuple[dict, str]:
-    """Returns (content, provider_name). Raises AIError subclasses on failure."""
-    if config.is_demo():
-        return DEMO_BUILDERS[task](inputs), "demo"
+    """`task` is the feature name (discover/validate/strategy/brand/launch). Returns (content, model)."""
     hint = SCHEMA_HINTS.get(task)
     if hint is None:
         raise AIError(f"Unknown structured task '{task}'.")
     context = inputs.pop("_context", "")
-    user = f"CONTEXT ABOUT THE BUSINESS:\n{context}\n\nTASK INPUTS: {inputs}\n\nProduce a JSON document with {hint}"
-    text = await complete(config.TASK_ANALYSIS, prompts.TASK_PROMPTS[config.TASK_ANALYSIS], user, json_mode=True)
+    system = prompts.TASK_PROMPTS[config.TASK_ANALYSIS] + (f"\n\nCONTEXT ABOUT THE BUSINESS:\n{context}" if context else "")
+    text = await complete(task, system, f"TASK INPUTS: {inputs}\n\nProduce a JSON document with {hint}", json_mode=True)
     data = extract_json(text)
     data["ai_assisted"] = True
-    return data, config.resolved_route(config.TASK_ANALYSIS) or "openai_compatible"
+    return data, config.resolved_route(config.task_for(task)) or config.PROVIDER
 
 
 async def chat_reply(project_name: str, stage: str, description: str, brain_docs: list[dict],
                      recent_messages: list[dict], message: str) -> tuple[str, str]:
-    if config.is_demo():
-        titles = [d.get("title", "") for d in brain_docs if d.get("title")]
-        return demo_generators.chat_reply(project_name, stage, titles, message), "demo"
     context = prompts.build_context(project_name, stage, description, brain_docs, recent_messages)
     system = prompts.TASK_PROMPTS[config.TASK_CHAT] + ("\n\nBUSINESS CONTEXT:\n" + context if context else "")
-    text = await complete(config.TASK_CHAT, system, message)
+    text = await complete("cofounder_chat", system, message)
     if "</think>" in text:
         text = text.split("</think>", 1)[1].strip()
-    return text, config.resolved_route(config.TASK_CHAT) or "openai_compatible"
+    return text, config.resolved_route(config.task_for("cofounder_chat")) or config.PROVIDER
 
 
 def embeddings_enabled() -> bool:
@@ -140,10 +165,11 @@ async def run_connection_test() -> dict:
     if not config.is_configured():
         raise AINotConfigured(config.not_connected_message())
     provider = get_provider()
-    for task in (config.TASK_CHAT, config.TASK_ANALYSIS):
+    for task in dict.fromkeys(t for t in (config.TASK_CHAT, config.TASK_ANALYSIS, config.TASK_LIGHT) if config.ROUTES.get(t)):
         started = time.monotonic()
         try:
             text, usage, model = await provider.complete(task, "Reply with the single word OK.", "Connection test.")
+            await _log_usage("connection_test", task, model, usage, started, True)
             results[task] = {"ok": bool(text.strip()), "model": model, "latency_ms": int((time.monotonic() - started) * 1000), "sample": text.strip()[:40]}
         except AIError as exc:
             results[task] = {"ok": False, "model": config.resolved_route(task), "error": str(exc)}
@@ -159,4 +185,4 @@ async def run_connection_test() -> dict:
     return {k: v for k, v in doc.items() if k != "models"}
 
 
-__all__ = ["AIError", "AINotConfigured", "AIRateLimited", "status", "generate_structured", "chat_reply", "embed", "run_connection_test"]
+__all__ = ["AIError", "AINotConfigured", "AIRateLimited", "AIUsageLimit", "complete", "usage_summary", "status", "generate_structured", "chat_reply", "embed", "run_connection_test"]

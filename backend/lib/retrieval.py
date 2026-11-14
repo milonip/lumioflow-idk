@@ -51,3 +51,17 @@ async def retrieve(user_id: str, project_id: str, query: str, limit: int = 6) ->
             ranked = sorted(embedded, key=lambda d: _cosine(qv[0], d["embedding"]), reverse=True)
             return ranked[:limit], "semantic"
     return keyword_rank(docs, query, limit), "keyword"
+
+
+async def project_context(user_id: str, project: dict, query: str = "") -> str:
+    """Founder + project context for every structured AI feature: project, stage, onboarding answers and the
+    most relevant Business Brain records (scoped to this user's project only)."""
+    from ai import prompts
+    docs, _method = await retrieve(user_id, project["id"], query or project.get("name", ""))
+    onboarding = await db.onboarding_responses.find_one({"project_id": project["id"], "user_id": user_id}) or {}
+    answers = onboarding.get("answers") or []
+    desc = project.get("description", "")
+    if answers:
+        desc += "\nONBOARDING ANSWERS:\n" + "\n".join(
+            f"- {a.get('question', '')}: {str(a.get('answer', ''))[:400]}" for a in answers if isinstance(a, dict))
+    return prompts.build_context(project["name"], project.get("stage", ""), desc, docs, [])

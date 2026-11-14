@@ -6,7 +6,8 @@ import { errorFrom } from "@/lib/errors";
 import { useAiStatus } from "@/lib/project";
 import { PageHeader, SectionCard, SkeletonBlock, StatCard, formatDate } from "@/components/shared";
 import { Button } from "@/components/ui/button";
-import type { AdminActionOut, IntegrationsOut } from "@/types";
+import type { AdminActionOut, AiUsage, IntegrationsOut } from "@/types";
+import { TaxSettings } from "@/components/TaxSettings";
 
 interface AdminUser { id: string; email: string; name: string; created_at: string; status: string; plan_id: string | null; trial_end_date: string | null }
 interface AdminPayment { id: string; user_id: string; plan_id: string; amount_inr: number; status: string; created_at: string }
@@ -17,6 +18,7 @@ export default function Admin() {
   const users = useQuery({ queryKey: ["admin", "users"], queryFn: () => apiGet<{ total: number; users: AdminUser[] }>("/admin/users") });
   const pays = useQuery({ queryKey: ["admin", "payments"], queryFn: () => apiGet<AdminPayment[]>("/admin/payments") });
   const ai = useAiStatus();
+  const usage = useQuery({ queryKey: ["admin", "ai-usage"], queryFn: () => apiGet<AiUsage>("/admin/ai/usage") });
   const integ = useQuery({ queryKey: ["admin", "integrations"], queryFn: () => apiGet<IntegrationsOut>("/admin/integrations") });
   const onAction = (r: AdminActionOut) => {
     queryClient.invalidateQueries({ queryKey: ["admin"] });
@@ -48,6 +50,7 @@ export default function Admin() {
           <StatCard label="Emails not sent" value={o.emails_not_configured} hint="Email provider not configured" />
         </div>
       )}
+      <TaxSettings />
       <SectionCard title="Integrations" testId="admin-integrations" action={
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => emailTest.mutate()} disabled={emailTest.isPending} data-testid="admin-email-test-button">{emailTest.isPending ? "Sending…" : "Send test email to me"}</Button>
@@ -63,6 +66,32 @@ export default function Admin() {
               </li>
             ))}
           </ul>
+        )}
+      </SectionCard>
+      <SectionCard title="AI usage & estimated cost (30 days)" testId="admin-ai-usage">
+        {!usage.data ? <SkeletonBlock className="h-24" /> : (
+          <div className="flex flex-col gap-4 text-xs">
+            <p data-testid="admin-ai-usage-today">Today: <strong>${usage.data.today_cost_usd.toFixed(4)}</strong> of the ${usage.data.daily_budget_usd} daily budget · per-user allowance {usage.data.user_monthly_token_limit.toLocaleString()} tokens / month. Costs are estimates from published per-token prices.</p>
+            <div className="grid gap-4 md:grid-cols-3">
+              {([["By feature", usage.data.by_feature], ["By model", usage.data.by_model], ["By user", usage.data.by_user]] as const).map(([title, rows]) => (
+                <div key={title}>
+                  <p className="mb-1 font-bold uppercase tracking-wider text-[#8A8494]">{title}</p>
+                  <table className="w-full" data-testid={`admin-ai-usage-${title.split(" ")[1]}`}>
+                    <tbody>
+                      {rows.map((r) => (
+                        <tr key={r.key} className="border-b border-[#EEEAE3]">
+                          <td className="max-w-[140px] truncate py-1 pr-2">{r.key}</td>
+                          <td className="py-1 pr-2 text-right">{r.calls}×</td>
+                          <td className="py-1 pr-2 text-right">{r.tokens.toLocaleString()} tok</td>
+                          <td className="py-1 text-right">${r.est_cost_usd.toFixed(4)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </SectionCard>
       <SectionCard title="AI service" testId="admin-ai" action={<Button size="sm" onClick={() => test.mutate()} disabled={test.isPending} data-testid="admin-ai-test-button">{test.isPending ? "Testing…" : "Run connection test"}</Button>}>

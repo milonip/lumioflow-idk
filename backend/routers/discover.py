@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from ai import service as ai_service
 from ai.providers import AIError
+from lib.retrieval import project_context
 from lib.auth import owned_project, require_user, utcnow
 from lib.db import db
 from models.brain import new_brain_doc
@@ -26,7 +27,7 @@ async def generate_report(input: DiscoverRequest, user: dict = Depends(require_u
     project = await owned_project(user["id"], input.project_id)
     try:
         content, provider = await ai_service.generate_structured(
-            "discover", {"query": input.query, "industry": input.industry}
+            "discover", {"query": input.query, "industry": input.industry, "_context": await project_context(user["id"], project, input.query)}
         )
     except AIError:
         raise

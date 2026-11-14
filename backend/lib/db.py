@@ -51,6 +51,11 @@ INDEXES: dict[str, list[IndexModel]] = {
     "email_log": [IndexModel([("dedupe_key", ASCENDING)], name="dedupe_unique", unique=True)],
     "cron_runs": [IndexModel([("id", ASCENDING)], name="run_unique", unique=True)],
     "ai_usage": [IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created")],
+    "invoices": [IndexModel([("number", ASCENDING)], unique=True, name="number_unique"),
+                 IndexModel([("payment_id", ASCENDING)], unique=True, name="payment_unique"),
+                 IndexModel([("user_id", ASCENDING), ("issued_at", DESCENDING)], name="user_issued")],
+    "login_events": [IndexModel([("user_id", ASCENDING), ("at", DESCENDING)], name="user_at"),
+                     IndexModel([("at", ASCENDING)], name="ttl", expireAfterSeconds=90 * 24 * 3600)],
     "reset_requests": [IndexModel([("key", ASCENDING), ("at", DESCENDING)], name="key_at"),
                        IndexModel([("at", ASCENDING)], name="ttl", expireAfterSeconds=3600)],
     "login_failures": [IndexModel([("email", ASCENDING), ("at", DESCENDING)], name="email_at"),
@@ -59,7 +64,7 @@ INDEXES: dict[str, list[IndexModel]] = {
 }
 
 
-CRITICAL_INDEXES = ("processed_payments", "webhook_events", "email_log", "cron_runs", "users")
+CRITICAL_INDEXES = ("invoices", "processed_payments", "webhook_events", "email_log", "cron_runs", "users")
 
 
 async def ensure_indexes(only: tuple[str, ...] | None = None) -> None:

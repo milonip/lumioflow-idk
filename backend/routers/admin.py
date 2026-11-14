@@ -9,9 +9,10 @@ from ai import service as ai_service
 from lib.auth import require_admin, utcnow
 from lib.db import db
 from ai import config as ai_config
-from lib import email as email_lib, payments
+from lib import email as email_lib, invoices, payments, tax
 from lib.plans import list_plans, razorpay_plan_id
-from models.billing import AdminActionOut, IntegrationCheck, IntegrationsOut, PlanUpdate
+from models.ai import AiUsageOut
+from models.billing import TaxConfig, AdminActionOut, IntegrationCheck, IntegrationsOut, PlanUpdate
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -64,7 +65,7 @@ async def plans(_: dict = Depends(require_admin)):
 async def update_plan(plan_id: str, input: PlanUpdate, _: dict = Depends(require_admin)):
     updates = input.model_dump(exclude_unset=True)
     if "price_inr" in updates:
-        updates["razorpay_plan_id"] = None  # a Razorpay plan's amount is immutable — relink at the new price
+        updates["razorpay_plans"] = {}  # a Razorpay plan's amount is immutable — new plans are created at the new price
     res = await db.plans.update_one({"id": plan_id}, {"$set": updates})
     if not res.matched_count:
         raise HTTPException(status_code=404, detail="Plan not found")
@@ -94,7 +95,7 @@ async def integrations(_: dict = Depends(require_admin)):
     import os
     plans = await list_plans()
     recurring = [p for p in plans if p["kind"] == "recurring"]
-    unlinked = [p["name"] for p in recurring if not razorpay_plan_id(p)]
+    unlinked: list[str] = []  # monthly plans are created in Razorpay on demand at the exact (GST-inclusive) amount
     ai = await ai_service.status()
     last_email = await db.email_log.find_one({"status": "sent"}, sort=[("sent_at", -1)])
     missing_ai = ai_config.missing_config()
@@ -136,12 +137,44 @@ async def razorpay_sync_plans(_: dict = Depends(require_admin)):
         raise HTTPException(status_code=503, detail="Add the Razorpay API keys first.")
     created = []
     for plan in await list_plans():
-        if plan["kind"] != "recurring" or razorpay_plan_id(plan):
+        if plan["kind"] != "recurring":
+            continue
+        total = tax.amounts(plan["price_inr"], await tax.get_config(), invoices.mode() == "test")["total_paise"]
+        if razorpay_plan_id(plan, total):
             continue
         try:
-            remote = await payments.create_plan(f"LumioFlow {plan['name']}", plan["price_inr"] * 100, plan["description"])
+            remote = await payments.create_plan(f"LumioFlow {plan['name']}", total, plan["description"])
         except payments.PaymentProviderError as exc:
             raise HTTPException(status_code=502, detail=f"{plan['name']}: {exc}")
-        await db.plans.update_one({"id": plan["id"]}, {"$set": {"razorpay_plan_id": remote["id"]}})
+        await db.plans.update_one({"id": plan["id"]}, {"$set": {f"razorpay_plans.{total}": remote["id"]}})
         created.append(f"{plan['name']} → {remote['id']}")
     return AdminActionOut(status="ok", message=("Created: " + "; ".join(created)) if created else "All monthly plans were already linked.")
+
+
+@router.get("/ai/usage", response_model=AiUsageOut)
+async def ai_usage(_: dict = Depends(require_admin), days: int = 30):
+    """Token usage + estimated cost by feature, model and user."""
+    return await ai_service.usage_summary(None, max(1, min(days, 365)))
+
+
+@router.get("/tax", response_model=TaxConfig)
+async def get_tax(_: dict = Depends(require_admin)):
+    return TaxConfig(**await tax.get_config())
+
+
+@router.put("/tax", response_model=TaxConfig)
+async def put_tax(input: TaxConfig, admin: dict = Depends(require_admin)):
+    """Supplier + tax configuration. Marking it verified (after CA review) enables LIVE GST Tax Invoices."""
+    data = input.model_dump()
+    data["supplier_gstin"] = data["supplier_gstin"].upper()
+    err = tax.validate_gstin(data["supplier_gstin"])
+    if err:
+        raise HTTPException(status_code=422, detail=f"Supplier GSTIN: {err}")
+    if data["supplier_gstin"][:2] != data["supplier_state_code"]:
+        raise HTTPException(status_code=422, detail="Supplier GSTIN state code doesn't match the supplier state.")
+    if data["verified"] and not (data["sac_code"] and data["gst_rate"] is not None):
+        raise HTTPException(status_code=422, detail="Enter the SAC code and GST rate before marking the configuration verified.")
+    data["verified_at"] = utcnow() if data["verified"] else None
+    data["verified_by"] = admin["email"] if data["verified"] else ""
+    await db.settings.update_one({"_id": "tax"}, {"$set": data}, upsert=True)
+    return TaxConfig(**data)

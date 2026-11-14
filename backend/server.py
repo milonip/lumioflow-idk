@@ -72,6 +72,7 @@ async def get_status_checks():
 from fastapi import Depends, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from ai.providers import AIError, AINotConfigured, AIRateLimited  # noqa: E402
+from ai.service import AIUsageLimit  # noqa: E402
 from lib.subscription import require_subscription  # noqa: E402
 from routers import (  # noqa: E402
     admin, ai, auth, billing, brand, brain, cron, dashboard, digest, discover, financials, launch, projects, strategy, tasks, validate,
@@ -92,13 +93,16 @@ for module in (projects, tasks, brain, ai, digest, discover, validate, strategy,
 
 @app.exception_handler(AIError)
 async def ai_error_handler(_: Request, exc: AIError):
-    code = 429 if isinstance(exc, AIRateLimited) else 503
+    code = 429 if isinstance(exc, (AIRateLimited, AIUsageLimit)) else 503
     return JSONResponse(status_code=code, content={"detail": str(exc), "code": "ai_not_connected" if isinstance(exc, AINotConfigured) else "ai_error"})
 
 
 def _trusted_origins() -> set[str]:
     values = [os.environ.get("APP_PUBLIC_URL", ""), os.environ.get("APP_URL", ""), *os.environ.get("CORS_ORIGINS", "").split(",")]
-    return {v.strip().strip('"').rstrip("/") for v in values if v.strip() and v.strip() != "*"}
+    trusted = {v.strip().strip('"').rstrip("/") for v in values if v.strip() and v.strip() != "*"}
+    # The template's own local dev server (Vite on :3000 proxies /api). A foreign site cannot serve from the
+    # victim's localhost:3000, so trusting it does not reopen cross-site requests.
+    return trusted | {"http://localhost:3000"}
 
 
 TRUSTED_ORIGINS = _trusted_origins()

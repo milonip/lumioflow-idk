@@ -10,9 +10,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from lib.email import is_configured as email_configured, prefs_of, send_email, send_in_background
 from models.digest import NotificationPrefs
+from models.auth import LoginActivityOut, SessionOut, SignInOut
 from lib.subscription import new_subscription
 
 from lib.auth import (
+    client_meta,
+    is_new_device,
+    public_session_id,
     clear_session_cookie,
     consume_reset_token,
     create_reset_token,
@@ -80,7 +84,7 @@ async def register(input: RegisterIn, request: Request, response: Response):
     await db.subscriptions.insert_one(dict(sub))
     send_in_background(user, "welcome", f"welcome:{user['id']}")
     send_in_background(user, "trial_started", f"trial_started:{user['id']}", trial_end=sub["trial_end_date"].date().isoformat())
-    set_session_cookie(response, await create_session(user["id"]), _secure(request))
+    set_session_cookie(response, await create_session(user["id"], request, "register"), _secure(request))
     return AuthOut(user=_user_out(user))
 
 
@@ -95,7 +99,13 @@ async def login(input: LoginIn, request: Request, response: Response):
         await db.login_failures.insert_one({"email": email, "at": utcnow()})
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
     await db.login_failures.delete_many({"email": email})
-    set_session_cookie(response, await create_session(user["id"]), _secure(request))
+    new_device = await is_new_device(user["id"], request)
+    set_session_cookie(response, await create_session(user["id"], request, "login"), _secure(request))
+    if new_device:
+        meta = client_meta(request)
+        send_in_background(user, "new_device_login", f"newdev:{user['id']}:{utcnow():%Y%m%d%H%M%S}",
+                           device=_device_label(meta.get("user_agent", "")), ip=meta.get("ip") or "unknown",
+                           when=utcnow().strftime("%d %b %Y %H:%M"))
     return AuthOut(user=_user_out(user))
 
 
@@ -106,6 +116,45 @@ async def logout(request: Request, response: Response):
         await delete_session(token)
     clear_session_cookie(response)
     return MessageOut(message="Logged out")
+
+
+@router.get("/sessions", response_model=LoginActivityOut)
+async def sessions(request: Request, user: dict = Depends(require_user)):
+    """Active sessions (devices) + recent sign-ins for the Settings → Login activity panel."""
+    current = request.cookies.get("lumio_session") or ""
+    rows = await db.sessions.find({"user_id": user["id"], "expires_at": {"$gt": utcnow()}}).sort("created_at", -1).to_list(50)
+    events = await db.login_events.find({"user_id": user["id"]}).sort("at", -1).to_list(15)
+    return LoginActivityOut(
+        sessions=[SessionOut(id=public_session_id(r["id"]), created_at=r["created_at"], last_seen_at=r.get("last_seen_at") or r["created_at"],
+                             ip=r.get("ip") or "", user_agent=r.get("user_agent") or "", current=r["id"] == current) for r in rows],
+        recent_sign_ins=[SignInOut(at=e["at"], ip=e.get("ip") or "", user_agent=e.get("user_agent") or "", method=e.get("method", "login")) for e in events],
+    )
+
+
+@router.delete("/sessions/{session_id}", response_model=MessageOut)
+async def revoke_session(session_id: str, request: Request, user: dict = Depends(require_user)):
+    current = request.cookies.get("lumio_session") or ""
+    for r in await db.sessions.find({"user_id": user["id"]}, {"id": 1}).to_list(200):
+        if public_session_id(r["id"]) == session_id:
+            if r["id"] == current:
+                raise HTTPException(status_code=400, detail="That's this device — use Log out instead.")
+            await db.sessions.delete_one({"id": r["id"], "user_id": user["id"]})
+            return MessageOut(message="Session signed out.")
+    raise HTTPException(status_code=404, detail="Session not found")
+
+
+@router.post("/sessions/revoke-others", response_model=MessageOut)
+async def revoke_other_sessions(request: Request, user: dict = Depends(require_user)):
+    current = request.cookies.get("lumio_session") or ""
+    res = await db.sessions.delete_many({"user_id": user["id"], "id": {"$ne": current}})
+    return MessageOut(message=f"Signed out of {res.deleted_count} other session{'s' if res.deleted_count != 1 else ''}.")
+
+
+@router.post("/logout-everywhere", response_model=MessageOut)
+async def logout_everywhere(response: Response, user: dict = Depends(require_user)):
+    await db.sessions.delete_many({"user_id": user["id"]})
+    clear_session_cookie(response)
+    return MessageOut(message="Signed out everywhere.")
 
 
 @router.get("/me", response_model=UserOut)
@@ -138,6 +187,15 @@ async def change_password(input: PasswordChangeIn, request: Request, user: dict 
     )
     await db.sessions.delete_many({"user_id": user["id"], "id": {"$ne": request.cookies.get("lumio_session")}})
     return MessageOut(message="Password updated")
+
+
+def _device_label(ua: str) -> str:
+    import re as _re
+    os_name = next((n for n, p in (("iPhone/iPad", r"iPhone|iPad"), ("Android", r"Android"), ("macOS", r"Mac OS X"),
+                                   ("Windows", r"Windows"), ("Linux", r"Linux")) if _re.search(p, ua)), "an unknown OS")
+    browser = next((n for n, p in (("Edge", r"Edg/"), ("Chrome", r"Chrome/"), ("Firefox", r"Firefox/"), ("Safari", r"Safari/"))
+                    if _re.search(p, ua)), "a browser")
+    return f"{browser} on {os_name}"
 
 
 RESET_MAX_PER_EMAIL = 3   # per hour

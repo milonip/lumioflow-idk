@@ -91,6 +91,15 @@ async def cancel_subscription(subscription_id: str) -> dict:
     return await _request("POST", f"/subscriptions/{subscription_id}/cancel", {"cancel_at_cycle_end": 1})
 
 
+async def cancel_subscription_now(subscription_id: str) -> dict:
+    """Immediate cancellation at Razorpay: no further charges can ever be attempted."""
+    return await _request("POST", f"/subscriptions/{subscription_id}/cancel", {"cancel_at_cycle_end": 0})
+
+
+async def fetch_subscription(subscription_id: str) -> dict:
+    return await _request("GET", f"/subscriptions/{subscription_id}")
+
+
 async def create_plan(name: str, amount_paise: int, description: str) -> dict:
     """Monthly Razorpay plan (used by the admin 'Create Razorpay plans' action)."""
     return await _request("POST", "/plans", {"period": "monthly", "interval": 1, "item": {

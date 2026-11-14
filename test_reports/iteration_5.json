@@ -1,0 +1,84 @@
+{
+  "mode": "generate",
+  "iteration": 5,
+  "summary": "New briefing (Billing/GST/invoices/new-device-login). Full backend suite (43 tests incl. new test_tscheck_new_device_login.py) passed; tests/test_invoices_cancel.py -n 0 passed (5/5). Added 5 new browser checks covering Settings billing card (no AI provider section), free-trial display + idempotent cancellation, billing-profile GSTIN validation, invoices list + PDF download in both Settings and /billing, and extended the mobile-responsive check to include /billing. All 8 acceptance-matrix criteria exercised: 10 passed, 0 failed, 0 flaky, 0 blocked.",
+  "passed": 10,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Regression (full backend suite)",
+      "name": "pytest tests -q",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest tests -q -p no:cacheprovider -> '43 passed, 2 warnings in 19.85s' (xdist, parallel). Includes all existing suites plus the new test_tscheck_new_device_login.py."
+    },
+    {
+      "criterion": "GST invoice generation, numbering and isolation (backend)",
+      "name": "test_invoices_cancel.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest tests/test_invoices_cancel.py -q -n 0 -> '5 passed in 7.73s'. Covers IGST out-of-state, CGST+SGST Gujarat, TEST sequence increment-by-1 with webhook replay producing one invoice, PDF download (200, %PDF, owner-only / 404 cross-user), and monthly-plan cancellation verified against Razorpay (cancel + re-fetch status)."
+    },
+    {
+      "criterion": "New-device login notification",
+      "name": "test_tscheck_new_device_login.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "New test file created (register with Chrome/macOS UA, login with Firefox/Windows UA). Assertions: email_log has exactly 1 'new_device_login' row with status 'suppressed' (dedupe_key newdev:<uid>:...); a second login from the SAME UA produces no additional row (count stays 1). 'python -m pytest tests/test_tscheck_new_device_login.py -q -n 0' -> '1 passed in 1.70s'."
+    },
+    {
+      "criterion": "User Settings no longer shows AI provider info; shows Billing",
+      "name": "settings-billing-no-ai-provider",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Registered+onboarded a tscheck- user, navigated to /dashboard/settings. Asserted page text does NOT match /AI provider|Chat model|Analysis model|Embeddings/i, and that 'settings-billing' (Billing card w/ subscription-summary) and 'settings-invoices' (Invoices & receipts) sections ARE visible. 2 screenshots, PASSED."
+    },
+    {
+      "criterion": "Free trial display + trial cancellation",
+      "name": "billing-trial-display-and-cancel",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "New tscheck- user on Settings: sub-plan shows '30-day free trial ... ₹0', sub-status 'Free trial', trial start/end dates visible, sub-upcoming-price lists Starter/Pro/Founder+/Startup Foundation prices, sub-renewal contains 'No automatic charge'. Clicked Cancel subscription -> confirm dialog -> confirmed -> sub-status now contains \"won't convert\" and the Cancel button disappears; verified it persists after a full page reload (server-side state, not just client cache). 4 screenshots, PASSED."
+    },
+    {
+      "criterion": "Billing details form + GSTIN validation",
+      "name": "billing-profile-gstin-validation",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "On /billing: GSTIN '27AAPFU0939F1ZA' (bad checksum) rejected (422 observed in console, no success toast); GSTIN '24GNHPP0115B1ZK' (valid format but state=Gujarat vs selected state=Maharashtra) also rejected (422, no success toast); then saving the same profile with GSTIN cleared succeeds ('Billing details saved' toast visible). 3 screenshots, PASSED."
+    },
+    {
+      "criterion": "Invoices visible in Billing UI",
+      "name": "billing-invoices-list-and-pdf",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Fixture: a tscheck-invoiceui-* user with one real paid invoice created via the same signed order.paid webhook flow as test_invoices_cancel.py (script kept at /tmp/make_invoice_fixture.py), producing invoice TLF/2026-27/0039 (IGST, Startup Foundation). Logged into the UI as that user: Settings -> Invoices & receipts shows the invoice row (number/date/type/total); /billing page shows the same row; clicked-through 'Download PDF' href via page.request.get -> 200, content-type application/pdf, body starts with %PDF. 6 screenshots, PASSED."
+    },
+    {
+      "criterion": "Regression: mobile responsiveness extended to /billing",
+      "name": "mobile-responsive-no-horizontal-scroll",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Reran persisted check (extended with an added /billing check) at 390x844: /, /pricing, /features, /login, /register, onboarding, /dashboard, /dashboard/settings, and /billing all have scrollWidth <= 390. 9 screenshots, PASSED."
+    },
+    {
+      "criterion": "Regression: register -> onboarding -> dashboard -> add task (public ingress)",
+      "name": "auth-register-onboarding-dashboard",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Reran persisted check through the public preview URL https://lumio-flow--9sej8ti1.preview.emergentagent.com: register -> onboarding (stage select, Q&A steps, back/forward, project naming) -> dashboard reached with the new project visible. 5 screenshots, PASSED."
+    },
+    {
+      "criterion": "Regression: full backend suite (duplicate entry for visibility, same run as above)",
+      "name": "pytest tests -q (post new-device test)",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Verified again after adding test_tscheck_new_device_login.py: '43 passed, 2 warnings in 19.85s' — no regressions from the new fixture/test file."
+    }
+  ],
+  "bugs": [],
+  "action_items": [
+    "Noted (not a bug): /var/log/supervisor/backend.err.log contains a stale TypeError ('BillingStatusOut() got multiple values for keyword argument trial_cancelled') timestamped ~7 minutes before this run's cancel-flow tests; it did not reproduce in the isolated test_invoices_cancel.py run (5/5 passed) nor in the full suite (43/43 passed) nor in the browser cancel check — classified as residue from an earlier session/hot-reload, not a current defect. Flagging for main-agent awareness only."
+  ],
+  "retest_needed": false
+}

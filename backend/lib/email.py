@@ -4,7 +4,8 @@ unique dedupe_key, so an email can never be sent twice. If SMTP isn't configured
 the attempt is recorded as `not_configured` — never reported as sent.
 
 Env: SMTP_HOST, SMTP_PORT (587), SMTP_SECURITY (starttls|ssl|none), SMTP_USERNAME,
-     SMTP_PASSWORD, EMAIL_FROM (notifications@lumioflow.io), EMAIL_FROM_NAME, APP_PUBLIC_URL
+     SMTP_PASSWORD, EMAIL_FROM (notifications@lumioflow.io), EMAIL_FROM_NAME, EMAIL_REPLY_TO (support@lumioflow.io),
+     APP_PUBLIC_URL
 """
 
 import asyncio
@@ -69,9 +70,23 @@ TEMPLATES: dict[str, tuple[str, str, list[str], str, str, str]] = {
     "trial_expired": ("Your LumioFlow trial has ended", "Your trial has ended.",
                       ["Every project, document and decision you saved is preserved. Choose a plan to continue where you left off."],
                       "Continue with a plan", "/billing", "trial"),
-    "payment_success": ("Payment received — thank you", "Payment received.",
-                        ["We received your payment for <strong>{plan}</strong>.", "Payment reference: <code>{reference}</code>"],
-                        "Go to billing", "/billing", "billing"),
+    "payment_success": ("Thank you for subscribing to LumioFlow {plan}", "Thank you, {name}.",
+                        ["Your payment for <strong>{plan}</strong> is confirmed — <strong>INR {amount}</strong>.",
+                         "{document} <strong>{number}</strong> is attached as a PDF and saved in Settings → Billing.",
+                         "Payment reference: <code>{reference}</code>"],
+                        "View billing & invoices", "/dashboard/settings#billing", "billing"),
+    "subscription_cancelled": ("Your LumioFlow subscription has been cancelled", "Cancellation confirmed.",
+                               ["Your <strong>{plan}</strong> plan is cancelled. No further automatic payments will be taken.",
+                                "You keep full access until <strong>{access_until}</strong>. Your projects and data are kept — you can subscribe again any time."],
+                               "View billing", "/dashboard/settings#billing", "billing"),
+    "trial_cancelled": ("Your LumioFlow trial won't convert", "Got it — no subscription.",
+                        ["Your free trial will not convert into a paid subscription, and nothing will be charged.",
+                         "You keep full access until <strong>{access_until}</strong>. Your data stays yours."],
+                        "View billing", "/dashboard/settings#billing", "billing"),
+    "new_device_login": ("New sign-in to your LumioFlow account", "New device sign-in.",
+                         ["Your account was just signed in from <strong>{device}</strong> (IP {ip}) at {when} UTC.",
+                          "If this was you, there's nothing to do. If not, open Settings → Login activity, choose <strong>Sign out everywhere</strong> and reset your password."],
+                         "Review login activity", "/dashboard/settings", "account"),
     "payment_failed": ("Your LumioFlow payment didn't go through", "Payment didn't go through.",
                        ["Your payment for <strong>{plan}</strong> could not be completed. You have not been charged for this attempt.",
                         "You can retry from the billing page."],
@@ -121,13 +136,18 @@ def paragraphs_html(paragraphs: list[str]) -> str:
     return "".join(f'<tr><td style="padding:0 0 14px;font-size:15px;line-height:1.6;color:#2A2A26">{p}</td></tr>' for p in paragraphs)
 
 
-def _build_message(to: str, subject: str, html_body: str, text_body: str) -> EmailMessage:
+def _build_message(to: str, subject: str, html_body: str, text_body: str,
+                   attachments: list[tuple[str, bytes, str]] | None = None) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = formataddr((_cfg("EMAIL_FROM_NAME", "LumioFlow by Kuriq Technologies"), sender_address()))
     msg["To"], msg["Subject"] = to, subject
+    msg["Reply-To"] = _cfg("EMAIL_REPLY_TO", "support@lumioflow.io")
     msg["Message-ID"] = make_msgid(domain=sender_address().split("@")[-1])
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
+    for filename, data, mime in attachments or []:
+        maintype, subtype = mime.split("/", 1)
+        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=filename)
     return msg
 
 
@@ -152,7 +172,19 @@ def _text_from(heading: str, paragraphs: list[str], cta_label: str, cta_url: str
     return "\n\n".join(lines) + f"\n\n—\n{BRAND_LINE}\nManage email preferences: {app_url()}/dashboard/settings\n"
 
 
-async def deliver(user: dict, template: str, dedupe_key: str, subject: str, html_body: str, text_body: str) -> str:
+SUPPRESS_DEFAULT = "example.com,example.org,example.net,test,invalid,localhost,lumioflow.com"
+_smtp_lock = asyncio.Semaphore(1)  # one SMTP conversation at a time: bursts triggered "421" throttling
+
+
+def suppressed(address: str) -> bool:
+    """Never send to reserved/test domains (RFC 2606) or a domain we don't own (lumioflow.com)."""
+    domain = address.rsplit("@", 1)[-1].lower()
+    blocked = [d.strip().lower() for d in _cfg("EMAIL_SUPPRESS_DOMAINS", SUPPRESS_DEFAULT).split(",") if d.strip()]
+    return any(domain == d or domain.endswith("." + d) for d in blocked)
+
+
+async def deliver(user: dict, template: str, dedupe_key: str, subject: str, html_body: str, text_body: str,
+                  attachments: list[tuple[str, bytes, str]] | None = None) -> str:
     """Log-then-send with a unique dedupe key. Returns sent | not_configured | failed | duplicate.
     A previous *failed* attempt with the same key is retried; sent/not_configured ones are not."""
     record = {"dedupe_key": dedupe_key, "user_id": user.get("id"), "to": user["email"], "template": template,
@@ -167,19 +199,23 @@ async def deliver(user: dict, template: str, dedupe_key: str, subject: str, html
     error = ""
     if not is_configured():
         status = "not_configured"
+    elif suppressed(user["email"]):
+        status = "suppressed"
     else:
         try:
-            await asyncio.to_thread(_send_sync, _build_message(user["email"], subject, html_body, text_body))
+            async with _smtp_lock:
+                await asyncio.to_thread(_send_sync, _build_message(user["email"], subject, html_body, text_body, attachments))
             status = "sent"
         except Exception as exc:  # never log credentials — only the exception class
-            error = type(exc).__name__
+            code = getattr(exc, "smtp_code", None) or getattr(exc, "errno", None)
+            error = f"{type(exc).__name__}{f' {code}' if code else ''}"
             logger.error("Email %s failed: %s", template, error)
             status = "failed"
     await db.email_log.update_one({"dedupe_key": dedupe_key}, {"$set": {"status": status, "error": error, "sent_at": utcnow()}})
     return status
 
 
-async def send_email(user: dict, template: str, dedupe_key: str, **ctx) -> str:
+async def send_email(user: dict, template: str, dedupe_key: str, attachments: list[tuple[str, bytes, str]] | None = None, **ctx) -> str:
     subject_t, heading_t, paras_t, cta_label, cta_path, category = TEMPLATES[template]
     if category == "trial" and not prefs_of(user)["trial_reminders"]:
         return "skipped"
@@ -188,7 +224,7 @@ async def send_email(user: dict, template: str, dedupe_key: str, **ctx) -> str:
     cta_url = f"{app_url()}{cta_path.format(**values)}" if app_url() else ""
     subject = subject_t.format(**{**values, **{k: str(v) for k, v in ctx.items()}})
     html_body = render_layout(heading, paragraphs_html(paras), cta_label, cta_url, preheader=subject)
-    return await deliver(user, template, dedupe_key, subject, html_body, _text_from(heading, paras, cta_label, cta_url))
+    return await deliver(user, template, dedupe_key, subject, html_body, _text_from(heading, paras, cta_label, cta_url), attachments)
 
 
 def send_in_background(user: dict, template: str, dedupe_key: str, **ctx) -> None:

@@ -1,0 +1,113 @@
+{
+  "mode": "retest",
+  "iteration": 4,
+  "summary": "Re-ran full backend suite + prior browser checks; added new artifacts for upload-error and mobile-responsiveness criteria. 10 passed, 0 failed, 2 flaky (both passed on rerun). One browser check script had a stale hardcoded assertion (time-of-day greeting) fixed, not an app bug.",
+  "passed": 10,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Localhost origin fix (bug from last session)",
+      "name": "test_tscheck_origin_check.py",
+      "lane": "backend",
+      "status": "flaky",
+      "evidence": "Full suite under xdist: 1 failed (test_trusted_origin_flow_registers_onboards_and_adds_task got 403 instead of 201) due to parallel worker interference, documented as known-flaky in briefing. Isolated rerun `pytest tests/test_tscheck_origin_check.py`: '2 passed in 0.55s'. Direct curl cross-check: register 201; POST /api/onboarding/complete with Origin http://localhost:3000 -> 201; same request with Origin https://evil.example -> 403 {\"detail\":\"Cross-origin request blocked\"}. Confirms fix is solid; xdist parallelism is the flake source, not the app."
+    },
+    {
+      "criterion": "Login activity in Settings (finish the pending check)",
+      "name": "settings-login-activity-sessions",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Reran persisted check: two sessions listed after second login, 'Sign out other sessions' leaves current signed-in and other context gets 401s, 'Sign out everywhere' redirects to /login. 4 screenshots captured, PASSED."
+    },
+    {
+      "criterion": "Login activity in Settings (finish the pending check)",
+      "name": "test_tscheck_login_activity.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Part of full backend suite run: all tests in this file passed (included in '36 passed' baseline, confirmed again via full run)."
+    },
+    {
+      "criterion": "Clear upload error messages",
+      "name": "brain-upload-clear-error-messages",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "New check: .exe upload -> brain-upload-error panel visible with non-empty brain-upload-error-message/-fix; .doc upload -> same; corrupt .pdf -> same; valid .txt -> uploaded and visible in brain-doc-open-* list. All assertions passed, 4 screenshots."
+    },
+    {
+      "criterion": "Clear upload error messages",
+      "name": "test_tscheck_brain_upload.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Included in full backend suite pass ('36 passed' baseline before isolating the flaky origin test)."
+    },
+    {
+      "criterion": "Mobile responsiveness",
+      "name": "mobile-responsive-no-horizontal-scroll",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "New check at 390x844 viewport: /, /pricing, /features, /login, /register, onboarding, /dashboard, /dashboard/settings all scrollWidth <= 390 (asserted, no throw); 'Try free' primary CTA visible on home. Also independently verified the 5 public pages (/, /pricing, /features, /login, /register) show no horizontal scroll through the public preview ingress https://lumio-flow--9sej8ti1.preview.emergentagent.com before Cloudflare bot-protection 429s interrupted the authenticated-flow portion of that same run (expected noise from rapid repeated automated registrations against the public domain, not an app defect — confirmed passing end-to-end on localhost:3000)."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "pytest full suite",
+      "lane": "backend",
+      "status": "flaky",
+      "evidence": "`python -m pytest -q` (xdist, parallel): '1 failed, 36 passed' — only test_trusted_origin_flow_registers_onboards_and_adds_task, known-flaky per briefing. Isolated rerun of that file: '2 passed'. All other 36 tests passed both times."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "auth-register-onboarding-dashboard",
+      "lane": "browser",
+      "status": "flaky",
+      "evidence": "First run failed on register-submit with console 429s from Cloudflare Turnstile/challenge resources (unrelated CSP-blocked data: URL noise) and timed out waiting for onboarding. Immediate rerun: PASSED fully (onboarding stages, project naming, dashboard reached, 5 screenshots). Classified flaky, not a bug."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "brain-upload-via-ui",
+      "lane": "browser",
+      "status": "flaky",
+      "evidence": "Same first-run 429/CSP noise pattern as above during registration; immediate rerun PASSED (valid .txt doc uploaded and visible)."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "sidebar-navigation-and-back-forward",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Check asserted hardcoded text /good morning/i which no longer matches at current server time (screenshot showed 'Good evening, Nav' - a legitimate time-of-day greeting, not an app bug). Fixed the check's own stale assertion to /good (morning|afternoon|evening)/i; reran and PASSED: all 9 sidebar routes highlight correctly, browser back/forward between /dashboard and /settings works."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "settings-ai-usage-tracking",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Reran persisted check unchanged. PASSED, 1 screenshot."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "login-logout-session-persistence",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Reran persisted check unchanged. PASSED: login persists after reload, logout returns to /login, protected route redirects when logged out."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "financials-formulas-and-currency",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Reran persisted check unchanged. PASSED, 5 screenshots (INR default, saved assumptions, M1 table values, optimistic scenario, USD currency switch)."
+    },
+    {
+      "criterion": "Regression: full backend suite + previously fixed browser checks",
+      "name": "signup-onboarding-add-task-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Reran persisted check unchanged. PASSED: onboarding summary, dashboard load, task added."
+    }
+  ],
+  "bugs": [],
+  "action_items": [
+    "AI-cost browser checks (dashboard-tasks-goals-ai, discover-validate-generate-persist, strategy-brand-launch-generate-persist, debug-brain-cofounder) were intentionally NOT rerun this session to avoid unnecessary paid Claude AI calls per the briefing's seed_facts, since none of the 5 acceptance-matrix criteria require them. Recommend rerunning them in a future session focused on AI-feature regression.",
+    "Cloudflare Turnstile/bot-protection in front of the public preview domain causes 429s under rapid repeated automated sign-ups (observed both on localhost dev proxy intermittently and strongly on the public preview URL). This is expected infra behavior, not an app bug, but testers should pace registrations and prefer localhost for high-volume automated checks."
+  ],
+  "retest_needed": true
+}

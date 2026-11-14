@@ -60,6 +60,6 @@ def test_forgot_password_is_throttled(client):
     load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
     db = MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
     db.reset_requests.delete_many({"key": {"$regex": "^ip:"}})  # isolate from earlier runs sharing this IP's hourly quota
-    email = f"throttle{rand_suffix()}@lumioflow.com"
+    email = f"throttle{rand_suffix()}@example.com"
     codes = [client.post("/auth/forgot", json={"email": email}).status_code for _ in range(4)]
     assert codes[:3] == [200, 200, 200] and codes[3] == 429

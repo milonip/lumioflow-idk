@@ -21,7 +21,7 @@ def rand_suffix(n: int = 6) -> str:
 
 def register_user(client: httpx.Client, prefix: str = "tscheck") -> dict:
     """Registers a fresh user, returns dict with email, password, client is cookie-authed."""
-    email = f"{prefix}-{rand_suffix()}@lumioflow.com"
+    email = f"{prefix}-{rand_suffix()}@example.com"
     password = make_test_password()
     resp = client.post(
         "/auth/register",

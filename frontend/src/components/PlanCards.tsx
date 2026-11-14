@@ -66,7 +66,14 @@ export default function PlanCards({ mode, currentPlan }: { mode: "public" | "bil
           prefill: { name: c.name, email: c.email },
           theme: { color: "#121214" },
           handler: (resp: RazorpayResponse) => verify.mutate(resp),
-          modal: { ondismiss: () => toast.info("Checkout closed — no payment was taken.") },
+          modal: {
+            ondismiss: () => {
+              toast.info("Checkout closed — no payment was taken.");
+              void apiPost<BillingStatus>("/billing/failed", {
+                razorpay_order_id: c.order_id, razorpay_subscription_id: c.subscription_id, reason: "cancelled_by_user",
+              }).then((st) => queryClient.setQueryData(["billing"], st)).catch(() => undefined);
+            },
+          },
         });
         rzp.on("payment.failed", (r) => {
           toast.error("Payment failed. You haven't been charged — please try again.");

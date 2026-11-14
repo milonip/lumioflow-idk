@@ -69,3 +69,24 @@ def new_user_doc(email: str, name: str, password_hash: str) -> dict:
 
 class ActiveProjectIn(BaseModel):
     project_id: str = Field(min_length=1, max_length=64)
+
+
+class SessionOut(BaseModel):
+    id: str
+    created_at: datetime
+    last_seen_at: datetime
+    ip: str
+    user_agent: str
+    current: bool
+
+
+class SignInOut(BaseModel):
+    at: datetime
+    ip: str
+    user_agent: str
+    method: str
+
+
+class LoginActivityOut(BaseModel):
+    sessions: list[SessionOut]
+    recent_sign_ins: list[SignInOut]

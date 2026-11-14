@@ -34,7 +34,9 @@ def _free_port() -> int:
 def test_all_templates_render_with_brand():
     os.environ["APP_PUBLIC_URL"] = "https://example.lumioflow.io"
     for name, (subject, heading, paras, label, path, _cat) in email_lib.TEMPLATES.items():
-        ctx = {"name": "Asha", "trial_end": "2026-12-01", "plan": "Pro", "reference": "pay_x", "period_end": "2026-12-01", "token": "tok"}
+        ctx = {"name": "Asha", "trial_end": "2026-12-01", "plan": "Pro", "reference": "pay_x", "period_end": "2026-12-01", "token": "tok",
+               "amount": "4,718.82", "document": "Your GST tax invoice", "number": "TLF/2026-27/0001", "access_until": "01 Dec 2026",
+               "device": "Chrome on macOS", "ip": "1.2.3.4", "when": "01 Dec 2026 10:00"}
         html = email_lib.render_layout(heading.format(**ctx), email_lib.paragraphs_html([p.format(**ctx) for p in paras]), label, path.format(**ctx))
         assert "LumioFlow — by Kuriq Technologies" in html, name
         assert "kuriq-logo-on-black.png" in html
@@ -49,13 +51,13 @@ def test_smtp_transport_delivers_multipart():
     os.environ.update({"SMTP_HOST": "127.0.0.1", "SMTP_PORT": str(port), "SMTP_SECURITY": "none", "SMTP_USERNAME": "",
                        "EMAIL_FROM": "notifications@lumioflow.io"})
     try:
-        msg = email_lib._build_message("founder@lumioflow.com", "Hello", "<p>Hi</p>", "Hi")
+        msg = email_lib._build_message("founder@example.com", "Hello", "<p>Hi</p>", "Hi")
         email_lib._send_sync(msg)
         thread.join(6)
         assert _Sink.received, "SMTP sink received nothing"
         mailfrom, rcpts, data = _Sink.received[-1]
         raw = data.decode() if isinstance(data, bytes) else data
-        assert mailfrom == "notifications@lumioflow.io" and rcpts == ["founder@lumioflow.com"]
+        assert mailfrom == "notifications@lumioflow.io" and rcpts == ["founder@example.com"]
         assert "LumioFlow by Kuriq Technologies" in raw and "text/html" in raw and "text/plain" in raw
     finally:
         server.close()
@@ -64,7 +66,7 @@ def test_smtp_transport_delivers_multipart():
 
 
 def test_digest_schedule_and_render():
-    user = {"id": "u", "name": "Asha", "email": "a@lumioflow.com", "notification_prefs": {"timezone": "Asia/Kolkata", "weekly_digest": True}}
+    user = {"id": "u", "name": "Asha", "email": "a@example.com", "notification_prefs": {"timezone": "Asia/Kolkata", "weekly_digest": True}}
     monday_930_ist = datetime(2026, 11, 16, 4, 0, tzinfo=timezone.utc)  # 09:30 IST, Monday
     sunday = datetime(2026, 11, 15, 4, 0, tzinfo=timezone.utc)
     assert is_due(user, monday_930_ist) and not is_due(user, sunday)

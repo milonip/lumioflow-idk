@@ -71,7 +71,7 @@ def test_activation_and_webhooks_are_idempotent():
         from routers.billing import _activate, handle_event
         await seed_plans()
         uid = f"test-{rand_suffix()}"
-        await db.users.insert_one({"id": uid, "email": f"{uid}@lumioflow.com", "name": "Idem", "created_at": utcnow()})
+        await db.users.insert_one({"id": uid, "email": f"{uid}@example.com", "name": "Idem", "created_at": utcnow()})
         sub = new_subscription(uid, utcnow() - timedelta(days=40))
         sub["subscription_status"] = "expired"
         await db.subscriptions.insert_one(sub)
@@ -174,13 +174,6 @@ def test_unconfigured_ai_raises_not_configured(monkeypatch):
         get_provider()
 
 
-def test_demo_chat_reply_all_branches():
-    from ai.demo_generators import chat_reply
-    for msg in ("pricing?", "launch plan", "validate idea", "raise funds", "something else entirely"):
-        out = chat_reply("P", "exploring_idea", ["t"], msg)
-        assert out and "Demo" in out
-
-
 def test_json_extraction_handles_reasoning_block():
     from ai.providers import extract_json
     assert extract_json('<think>hmm {"x":0}</think>\n```json\n{"a": 1}\n```') == {"a": 1}
@@ -188,7 +181,7 @@ def test_json_extraction_handles_reasoning_block():
 
 # --------------------------------------------- live server: access control --
 def test_trial_user_access_and_tamper_resistance(client: httpx.Client):
-    email = f"saas-{rand_suffix()}@lumioflow.com"
+    email = f"saas-{rand_suffix()}@example.com"
     r = client.post("/auth/register", json={"email": email, "name": "Saas", "password": make_test_password()})
     assert r.status_code == 201
     st = client.get("/billing/status").json()

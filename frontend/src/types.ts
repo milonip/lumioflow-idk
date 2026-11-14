@@ -414,6 +414,7 @@ export interface PaymentRecord {
   kind: string;
   status: string;
   razorpay_payment_id: string | null;
+  total_paise: number | null;
   created_at: string;
 }
 
@@ -433,12 +434,64 @@ export interface BillingStatus {
   payments_configured: boolean;
   razorpay_key_id: string | null;
   payments: PaymentRecord[];
+  plan_name: string | null;
+  renewal: "auto_renew" | "cancelled" | "manual" | "none";
+  next_billing_date: string | null;
+  next_payment_paise: number | null;
+  access_until: string | null;
+  trial_cancelled: boolean;
+  billing_profile: BillingProfile | null;
+  gst_note: string;
+}
+
+export interface BillingProfile {
+  name: string;
+  company_name: string;
+  address: string;
+  city: string;
+  pin: string;
+  state_code: string;
+  gstin: string;
+}
+
+export interface InvoiceRecord {
+  id: string;
+  number: string;
+  type: "invoice" | "receipt" | "credit_note";
+  mode: "test" | "live";
+  issued_at: string;
+  plan_id: string;
+  description: string;
+  taxable_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  igst_paise: number;
+  total_paise: number;
+  razorpay_payment_id: string;
+  original_invoice: string | null;
+}
+
+export interface TaxConfig {
+  supplier_legal_name: string;
+  supplier_trade_name: string;
+  supplier_address: string;
+  supplier_state_code: string;
+  supplier_gstin: string;
+  supplier_email: string;
+  sac_code: string;
+  gst_rate: number | null;
+  prices_exclusive_of_gst: boolean;
+  verified: boolean;
+  verified_by: string;
+  verified_at: string | null;
 }
 
 export interface CheckoutOut {
   key_id: string;
   plan_id: string;
   amount_paise: number;
+  taxable_paise: number;
+  gst_paise: number;
   order_id: string | null;
   subscription_id: string | null;
   name: string;
@@ -508,4 +561,46 @@ export interface IntegrationsOut {
 export interface AdminActionOut {
   status: string;
   message: string;
+}
+
+// ---- Login activity (mirror backend/models/auth.py) ----
+export interface SessionInfo {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  ip: string;
+  user_agent: string;
+  current: boolean;
+}
+
+export interface SignInInfo {
+  at: string;
+  ip: string;
+  user_agent: string;
+  method: string;
+}
+
+export interface LoginActivity {
+  sessions: SessionInfo[];
+  recent_sign_ins: SignInInfo[];
+}
+
+// ---- AI usage (mirror backend/models/ai.py) ----
+export interface AiUsageRow {
+  key: string;
+  calls: number;
+  tokens: number;
+  est_cost_usd: number;
+  errors: number;
+}
+
+export interface AiUsage {
+  days: number;
+  by_feature: AiUsageRow[];
+  by_model: AiUsageRow[];
+  by_user: AiUsageRow[];
+  month_tokens: number;
+  user_monthly_token_limit: number;
+  daily_budget_usd: number;
+  today_cost_usd: number;
 }

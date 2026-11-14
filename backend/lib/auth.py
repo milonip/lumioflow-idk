@@ -37,17 +37,48 @@ def _aware(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
-async def create_session(user_id: str) -> str:
-    token = str(uuid.uuid4())
+def client_meta(request: Request | None) -> dict:
+    if request is None:
+        return {}
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    return {"ip": ip[:64], "user_agent": (request.headers.get("user-agent") or "")[:300]}
+
+
+def public_session_id(token: str) -> str:
+    """Stable, non-secret handle for a session (the cookie token itself is never sent to the browser)."""
+    import hashlib
+    return hashlib.sha256(f"sid:{token}".encode()).hexdigest()[:20]
+
+
+def device_key(user_agent: str) -> str:
+    """Coarse device identity (browser family + OS) so routine logins on the same device stay quiet."""
+    import hashlib
+    import re as _re
+    ua = user_agent or ""
+    os_name = next((n for n, pat in (("ios", r"iPhone|iPad"), ("android", r"Android"), ("mac", r"Mac OS X|Macintosh"),
+                                     ("windows", r"Windows"), ("linux", r"Linux")) if _re.search(pat, ua)), "other")
+    browser = next((n for n, pat in (("edge", r"Edg/"), ("chrome", r"Chrome/"), ("firefox", r"Firefox/"), ("safari", r"Safari/"))
+                    if _re.search(pat, ua)), ua[:40])
+    return hashlib.sha256(f"{os_name}|{browser}".encode()).hexdigest()[:16]
+
+
+async def is_new_device(user_id: str, request: Request | None) -> bool:
+    """True when this user has signed in before, but never from this device type."""
+    key = device_key(client_meta(request).get("user_agent", ""))
+    if not await db.login_events.count_documents({"user_id": user_id}, limit=1):
+        return False
+    return not await db.login_events.count_documents({"user_id": user_id, "device_key": key}, limit=1)
+
+
+async def create_session(user_id: str, request: Request | None = None, method: str = "login") -> str:
+    token = secrets.token_urlsafe(32)
     now = utcnow()
-    await db.sessions.insert_one(
-        {
-            "id": token,
-            "user_id": user_id,
-            "created_at": now,
-            "expires_at": now + SESSION_TTL,
-        }
-    )
+    meta = client_meta(request)
+    meta["device_key"] = device_key(meta.get("user_agent", ""))
+    await db.sessions.insert_one({"id": token, "user_id": user_id, "created_at": now, "last_seen_at": now,
+                                  "expires_at": now + SESSION_TTL, **meta})
+    await db.login_events.insert_one({"user_id": user_id, "at": now, "method": method, **meta})
+    meta.pop("device_key", None)
     return token
 
 
@@ -78,6 +109,8 @@ async def get_current_user(request: Request) -> dict | None:
     session = await db.sessions.find_one({"id": token})
     if not session or _aware(session["expires_at"]) < utcnow():
         return None
+    if _aware(session.get("last_seen_at") or session["created_at"]) < utcnow() - timedelta(minutes=5):
+        await db.sessions.update_one({"id": token}, {"$set": {"last_seen_at": utcnow()}})
     return await db.users.find_one({"id": session["user_id"]})
 
 

@@ -26,7 +26,7 @@ def mint_reset_token(email: str) -> str:
 
 
 def test_register_me_logout_login(client: httpx.Client):
-    email = f"tscheck-auth-{rand_suffix()}@lumioflow.com"
+    email = f"tscheck-auth-{rand_suffix()}@example.com"
     password = make_test_password()
 
     r = client.post("/auth/register", json={"email": email, "name": "Auth Check", "password": password})
@@ -52,7 +52,7 @@ def test_register_me_logout_login(client: httpx.Client):
 
 
 def test_forgot_reset_password_flow(client: httpx.Client):
-    email = f"tscheck-auth-reset-{rand_suffix()}@lumioflow.com"
+    email = f"tscheck-auth-reset-{rand_suffix()}@example.com"
     old_password = make_test_password()
     new_password = make_test_password()
 

@@ -124,7 +124,11 @@ async def build_digest(user: dict, now: datetime | None = None) -> DigestOut:
         actions.append(f"Move “{open_tasks[0]['title'][:80]}” forward first.")
     out.next_actions = actions[:4] or ["Review your Business Brain and decide the next important decision."]
 
-    out.ai_insight, out.ai_status = await _ai_insight(out)
+    token = ai_service.current_user_id.set(user["id"])  # attribute digest AI usage to the founder
+    try:
+        out.ai_insight, out.ai_status = await _ai_insight(out)
+    finally:
+        ai_service.current_user_id.reset(token)
     return out
 
 
@@ -137,10 +141,10 @@ async def _ai_insight(d: DigestOut) -> tuple[str | None, str]:
              f"Goals: {[g.model_dump() for g in d.goals]}.\nNext milestones: {d.milestones}.\nRisks: {d.risks}.")
     try:
         text = await ai_service.complete(
-            ai_config.TASK_ANALYSIS,
+            "digest",
             "You are Lumio, a candid AI co-founder. Write a weekly note to the founder in under 90 words: one observation "
             "about their progress and the single most important thing to focus on this week. Use only the facts given; "
-            "never invent numbers, customers or market data.",
+            "never invent numbers, customers or market data. Plain text only — no markdown, no headings, no asterisks.",
             facts)
         return text.strip()[:900] or None, "generated"
     except AIError as exc:

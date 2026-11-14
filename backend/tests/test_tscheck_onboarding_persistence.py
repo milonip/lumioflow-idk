@@ -7,7 +7,7 @@ from .helpers import rand_suffix
 
 
 def test_onboarding_complete_persists_stage_and_answers(client: httpx.Client):
-    email = f"tscheck-onb-{rand_suffix()}@lumioflow.com"
+    email = f"tscheck-onb-{rand_suffix()}@example.com"
     r = client.post("/auth/register", json={"email": email, "name": "Onb Check", "password": make_test_password()})
     assert r.status_code == 201, r.text
 

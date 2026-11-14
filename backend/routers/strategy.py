@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from ai import service as ai_service
 from ai.providers import AIError
+from lib.retrieval import project_context
 from lib.auth import owned_project, require_user, utcnow
 from lib.db import db
 from models.brain import new_brain_doc
@@ -32,6 +33,7 @@ async def generate_doc(input: StrategyGenerateIn, user: dict = Depends(require_u
                 "idea": project.get("description", ""),
                 "stage": project.get("stage", ""),
                 "focus": input.focus,
+                "_context": await project_context(user["id"], project, input.focus or "strategy"),
             },
         )
     except AIError:

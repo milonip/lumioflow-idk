@@ -115,3 +115,52 @@ product_docs, launch_plans (1/project), conversations, messages. Deleting a proj
   security headers on all /api responses; CORS only for APP_PUBLIC_URL/APP_URL/explicit CORS_ORIGINS (never "*");
   Origin check uses that fixed allowlist + Host (not X-Forwarded-Host); payment/webhook/email unique indexes built
   before serving; /auth/forgot throttled 3/hour per email, 10/hour per IP (collection reset_requests, TTL 1h).
+
+## Pre-launch (2026-11-13): Claude AI, sessions, upload errors
+- AI provider = Emergent Universal LLM Key (AI_PROVIDER=emergent, EMERGENT_LLM_KEY in backend/.env).
+  Central router ai/config.py: FEATURE_TASKS feature→tier; tiers chat/analysis → AI_MODEL_SMART (claude-sonnet-5-5),
+  light → AI_MODEL_FAST (claude-haiku-5-5). Features: cofounder_chat, validate, strategy, discover, financials → Sonnet;
+  brand, launch, digest, summary → Haiku. Override per feature: AI_ROUTE_<FEATURE>=chat|analysis|light.
+  openai_compatible path kept for future Qwen/DeepSeek/BGE-M3 (not deployed). Demo/template AI removed entirely.
+- Every call: ai_service.complete(feature, system, user) → rate limit (20/min/user), per-user monthly token cap
+  (AI_USER_MONTHLY_TOKEN_LIMIT=1.5M), global daily budget (AI_DAILY_BUDGET_USD=25) → 429 with friendly message;
+  ai_usage rows: user_id, feature, task, model, tokens, est_cost_usd (PRICES table, AI_PRICES_JSON override),
+  prompt_cache flag (system prompt sent as Anthropic cache_control block). Timeout AI_TIMEOUT=90s, 1 retry.
+  GET /api/ai/usage (own, Settings → Your AI usage), GET /api/admin/ai/usage (by feature/model/user).
+- Structured modules get founder context (lib/retrieval.project_context: project, stage, onboarding answers,
+  relevant Business Brain docs). Connection test run: Sonnet + Haiku OK → ai/status mode "connected".
+- Sessions: token = secrets.token_urlsafe; sessions store ip, user_agent, last_seen_at; login_events (90-day TTL).
+  GET /api/auth/sessions, DELETE /api/auth/sessions/{public_id}, POST /api/auth/sessions/revoke-others,
+  POST /api/auth/logout-everywhere. Settings → Login activity.
+- Upload errors: 413/415/422 detail = {reason, message, fix}; Business Brain shows an inline error panel.
+- Checkout dismissed → POST /billing/failed reason "cancelled_by_user" → payment status "cancelled" (no email).
+- Email: Hostinger smtp.hostinger.com:465 SSL, user miloni@lumioflow.io, From hello@lumioflow.io,
+  Reply-To support@lumioflow.io (EMAIL_REPLY_TO). All 10 templates accepted by SMTP to miloni@lumioflow.io.
+- Verified: real Razorpay Test Mode card payment (Startup Foundation) → /billing/verify signature OK → active.
+  Razorpay-originated webhooks NOT yet received (webhook URL not configured in Razorpay Dashboard).
+
+## Billing, GST invoices, cancellation, emails (2026-11-14)
+- Billing profile (users.billing_profile: name, company_name, address, city, pin, state_code, gstin optional, GSTIN
+  checksum + state validated) GET/PUT /api/billing/profile — required before checkout.
+- Tax config: Admin → Tax & invoicing (GET/PUT /api/admin/tax, settings {_id:"tax"}). Supplier defaults = owner-supplied
+  KURIQ TECHNOLOGIES, B/121 Garden City, Kosamadi, Ankleshwar, Bharuch, Gujarat 393001, GSTIN 24GNHPP0115B1ZK.
+  SAC code and GST rate are BLANK until the owner enters + ticks "Verified by our CA". Prices are exclusive of GST
+  (GST added on top). lib/tax.py: amounts(), split_tax() (CGST+SGST intra-state vs IGST), GSTIN checksum.
+  GST applies when config complete AND (verified OR Razorpay test mode). Otherwise: Payment Receipt, no GST.
+- Invoices (lib/invoices.py, fpdf2): issued once per verified payment inside _activate (verify + webhook paths),
+  atomic counters {_id:"<type>:<mode>:<FY>"}; live LF/2026-27/0001, test TLF/2026-27/0001, receipts LF-R/TLF-R,
+  credit notes LF-CN/TLF-CN (refund.processed webhook). Unique indexes invoices.number + invoices.payment_id.
+  GET /api/billing/invoices, GET /api/billing/invoices/{id}/pdf (owner only). PDF emailed with payment_success.
+- Checkout charges total (taxable + GST); recurring Razorpay plans auto-created per exact amount (plans.razorpay_plans).
+- Cancel (POST /api/billing/cancel, idempotent): trial → trial_cancelled (no conversion; nothing auto-charges after a
+  trial); paid monthly → Razorpay cancel immediately + re-fetch to verify status cancelled, access kept to period end;
+  one-time → 400. Also cancels never-authorised checkout subscriptions. Emails: subscription_cancelled / trial_cancelled.
+- Status adds plan_name, renewal (auto_renew|cancelled|manual|none), next_billing_date, next_payment_paise,
+  access_until, trial_cancelled, billing_profile, gst_note. Settings shows Billing + Invoices cards (AI provider
+  section removed from user Settings; AI monitoring stays in Admin).
+- New-device login email: login_events.device_key (browser+OS); email only when user has prior sign-ins and none
+  from this device type.
+- Email: From hello@lumioflow.io, Reply-To support@lumioflow.io; one SMTP conversation at a time; never sends to
+  EMAIL_SUPPRESS_DOMAINS (default example.com/org/net, test, invalid, localhost, lumioflow.com) → status "suppressed".
+  Earlier SMTPSenderRefused/421 failures were bursts of test sign-ups to random @lumioflow.com addresses. Tests now
+  use @example.com. Errors are logged with the SMTP code.

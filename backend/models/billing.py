@@ -17,6 +17,16 @@ class PlanOut(BaseModel):
     purchasable: bool
 
 
+class BillingProfile(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    company_name: str = Field(default="", max_length=160)
+    address: str = Field(min_length=5, max_length=300)
+    city: str = Field(min_length=2, max_length=80)
+    pin: str = Field(pattern=r"^[1-9][0-9]{5}$")
+    state_code: str = Field(pattern=r"^[0-9]{2}$")
+    gstin: str = Field(default="", max_length=15)
+
+
 class PaymentOut(BaseModel):
     id: str
     plan_id: str
@@ -24,6 +34,7 @@ class PaymentOut(BaseModel):
     kind: str
     status: str
     razorpay_payment_id: str | None = None
+    total_paise: int | None = None
     created_at: datetime
 
 
@@ -41,6 +52,46 @@ class BillingStatusOut(BaseModel):
     payments_configured: bool
     razorpay_key_id: str | None
     payments: list[PaymentOut]
+    plan_name: str | None = None
+    renewal: str = "none"  # auto_renew | cancelled | manual | none
+    next_billing_date: datetime | None = None
+    next_payment_paise: int | None = None
+    access_until: datetime | None = None
+    trial_cancelled: bool = False
+    billing_profile: BillingProfile | None = None
+    gst_note: str = ""
+
+
+class InvoiceOut(BaseModel):
+    id: str
+    number: str
+    type: str  # invoice | receipt | credit_note
+    mode: str  # test | live
+    issued_at: datetime
+    plan_id: str
+    description: str
+    taxable_paise: int
+    cgst_paise: int = 0
+    sgst_paise: int = 0
+    igst_paise: int = 0
+    total_paise: int
+    razorpay_payment_id: str
+    original_invoice: str | None = None
+
+
+class TaxConfig(BaseModel):
+    supplier_legal_name: str = Field(min_length=2, max_length=160)
+    supplier_trade_name: str = Field(default="", max_length=160)
+    supplier_address: str = Field(min_length=5, max_length=400)
+    supplier_state_code: str = Field(pattern=r"^[0-9]{2}$")
+    supplier_gstin: str = Field(min_length=15, max_length=15)
+    supplier_email: str = Field(default="support@lumioflow.io", max_length=120)
+    sac_code: str = Field(default="", pattern=r"^([0-9]{6})?$")
+    gst_rate: float | None = Field(default=None, ge=0, le=28)
+    prices_exclusive_of_gst: bool = True
+    verified: bool = False
+    verified_by: str = Field(default="", max_length=120)
+    verified_at: datetime | None = None
 
 
 class CheckoutIn(BaseModel):
@@ -51,6 +102,8 @@ class CheckoutOut(BaseModel):
     key_id: str
     plan_id: str
     amount_paise: int
+    taxable_paise: int = 0
+    gst_paise: int = 0
     order_id: str | None = None
     subscription_id: str | None = None
     name: str

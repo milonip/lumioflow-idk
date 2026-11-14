@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from ai import service as ai_service
 from ai.providers import AIError
+from lib.retrieval import project_context
 from lib.auth import owned_project, require_user, utcnow
 from lib.db import db
 from models.brain import new_brain_doc
@@ -54,7 +55,7 @@ async def generate(input: BrandGenerateIn, user: dict = Depends(require_user)):
     project = await owned_project(user["id"], input.project_id)
     try:
         data, provider = await ai_service.generate_structured(
-            "brand", {"project_name": project["name"], "notes": input.notes}
+            "brand", {"project_name": project["name"], "notes": input.notes, "_context": await project_context(user["id"], project, input.notes)}
         )
     except AIError:
         raise

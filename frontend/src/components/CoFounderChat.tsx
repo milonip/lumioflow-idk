@@ -145,7 +145,7 @@ export default function CoFounderChat({
           <p className="truncate text-xs text-[#A8A4B2]">
             {aiStatus?.mode === "connected"
               ? `Lumio · ${aiStatus.models.chat ?? "connected model"} · reads your Business Brain`
-              : aiStatus?.mode === "demo" ? "Lumio · development demo provider (template replies)" : "AI not connected — messages can't be answered yet"}
+              : "AI not connected — messages can't be answered yet"}
           </p>
         </div>
       </div>

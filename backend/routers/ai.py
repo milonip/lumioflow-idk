@@ -7,6 +7,7 @@ from lib.auth import owned_project, require_user, utcnow
 from lib.db import db
 from lib.retrieval import retrieve
 from models.ai import (
+    AiUsageOut,
     AiStatusOut,
     ChatIn,
     ChatOut,
@@ -100,3 +101,11 @@ async def chat(input: ChatIn, user: dict = Depends(require_user)):
         user_message=MessageOut(**user_message),
         assistant_message=MessageOut(**assistant_message),
     )
+
+
+@status_router.get("/usage", response_model=AiUsageOut)
+async def my_usage(user: dict = Depends(require_user)):
+    """The signed-in founder's own AI usage (last 30 days) and monthly allowance."""
+    data = await ai_service.usage_summary(user["id"])
+    data["today_cost_usd"] = 0.0  # platform-wide spend is admin-only
+    return data

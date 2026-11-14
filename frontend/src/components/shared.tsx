@@ -157,6 +157,13 @@ export function NoProject() {
   );
 }
 
+export function modelLabel(provider: string): string {
+  if (provider.startsWith("claude-sonnet")) return "Claude Sonnet";
+  if (provider.startsWith("claude-haiku")) return "Claude Haiku";
+  if (provider === "openai_compatible" || provider === "emergent") return "your configured model";
+  return provider;
+}
+
 export function ProviderNote({ provider }: { provider: string }) {
   if (provider === "demo") {
     return (
@@ -169,7 +176,7 @@ export function ProviderNote({ provider }: { provider: string }) {
   }
   return (
     <p className="rounded-lg border border-[#6B4CFF]/25 bg-[#EDE8FF] px-3 py-2 text-xs leading-relaxed text-[#3B22B8]" data-testid="provider-note-ai">
-      <strong>AI-generated assumptions.</strong> Produced by {provider === "openai_compatible" ? "your configured model" : provider} from your project context. Nothing
+      <strong>AI-generated assumptions.</strong> Produced by {modelLabel(provider)} from your project context. Nothing
       here is verified research — confirm facts and figures with primary sources before acting.
     </p>
   );
